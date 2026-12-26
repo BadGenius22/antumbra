@@ -57,16 +57,29 @@ def _collect_dir_files(directory: Path) -> dict[str, str]:
     return out
 
 
-def _default_tasks_dir() -> Path:
-    bundled = Path(str(importlib.resources.files("defi_audit_prime").joinpath("bundled_tasks")))
+def _resolve_split_dir(split: str) -> Path:
+    if split == "eval":
+        bundled_name = "bundled_tasks"
+        repo_suite = "public_prime"
+    elif split == "train":
+        bundled_name = "bundled_train_tasks"
+        repo_suite = "train_generated"
+    else:
+        raise ValueError(f"Unknown split `{split}`")
+
+    bundled = Path(str(importlib.resources.files("defi_audit_prime").joinpath(bundled_name)))
     if bundled.is_dir() and any(bundled.glob("*/task.json")):
         return bundled
-    repo_fallback = Path(__file__).resolve().parents[4] / "tasks" / "public_prime"
-    if repo_fallback.is_dir():
+    repo_fallback = Path(__file__).resolve().parents[4] / "tasks" / repo_suite
+    if repo_fallback.is_dir() and any(repo_fallback.glob("*/task.json")):
         return repo_fallback
     raise FileNotFoundError(
-        f"Could not find bundled public_prime tasks at {bundled} or {repo_fallback}"
+        f"Could not find {split} tasks at {bundled} or {repo_fallback}"
     )
+
+
+def _default_tasks_dir() -> Path:
+    return _resolve_split_dir("eval")
 
 
 class DefiAuditTaskData(vf.TaskData):
@@ -180,34 +193,42 @@ class DefiAuditTask(vf.Task[DefiAuditTaskData]):
 
 class DefiAuditTasksetConfig(vf.TasksetConfig):
     tasks_dir: str | None = None
+    split: str = "eval"
     image: str = "ghcr.io/badgenius22/defi-audit-foundry:0.1.0"
 
 
 class DefiAuditTaskset(vf.Taskset[DefiAuditTask, DefiAuditTasksetConfig]):
-    """Loads public DeFi security tasks for Prime Intellect Environments Hub."""
+    """Loads public eval and generated train DeFi security tasks for Prime Intellect Environments Hub."""
 
     def load(self) -> list[DefiAuditTask]:
-        tasks_root = Path(self.config.tasks_dir) if self.config.tasks_dir else _default_tasks_dir()
+        if self.config.tasks_dir:
+            roots = [Path(self.config.tasks_dir)]
+        elif self.config.split == "all":
+            roots = [_resolve_split_dir("eval"), _resolve_split_dir("train")]
+        else:
+            roots = [_resolve_split_dir(self.config.split)]
+
         loaded: list[DefiAuditTask] = []
-        for task_json in sorted(tasks_root.glob("*/task.json")):
-            tdir = task_json.parent
-            meta = json.loads(task_json.read_text(encoding="utf-8"))
-            editable = list(meta["editable_paths"])
-            data = DefiAuditTaskData(
-                id=meta["id"],
-                task_id=meta["id"],
-                prompt=meta["prompt"],
-                image=self.config.image,
-                workdir="/app",
-                scoring=vf.ScoringConfig(mode="isolated"),
-                artifacts=[vf.Artifact(source=f"/app/{p}") for p in editable],
-                editable_paths=editable,
-                pass_to_pass=list(meta["pass_to_pass"]),
-                fail_to_pass=list(meta["fail_to_pass"]),
-                repo_files=_collect_dir_files(tdir / "repo"),
-                verifier_files=_collect_dir_files(tdir / "verifier"),
-                solution_files=_collect_dir_files(tdir / "solution"),
-            )
-            loaded.append(DefiAuditTask(data, self.config.task))
+        for tasks_root in roots:
+            for task_json in sorted(tasks_root.glob("*/task.json")):
+                tdir = task_json.parent
+                meta = json.loads(task_json.read_text(encoding="utf-8"))
+                editable = list(meta["editable_paths"])
+                data = DefiAuditTaskData(
+                    id=meta["id"],
+                    task_id=meta["id"],
+                    prompt=meta["prompt"],
+                    image=self.config.image,
+                    workdir="/app",
+                    scoring=vf.ScoringConfig(mode="isolated"),
+                    artifacts=[vf.Artifact(source=f"/app/{p}") for p in editable],
+                    editable_paths=editable,
+                    pass_to_pass=list(meta["pass_to_pass"]),
+                    fail_to_pass=list(meta["fail_to_pass"]),
+                    repo_files=_collect_dir_files(tdir / "repo"),
+                    verifier_files=_collect_dir_files(tdir / "verifier"),
+                    solution_files=_collect_dir_files(tdir / "solution"),
+                )
+                loaded.append(DefiAuditTask(data, self.config.task))
         return loaded
 

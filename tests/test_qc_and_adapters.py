@@ -318,3 +318,98 @@ async def test_prime_adapter_isolated_scoring_and_validate(monkeypatch: pytest.M
             rt = _LocalForgeRuntime(Path(tmp))
             await task.setup(rt)
             assert await task.validate(rt) is True
+
+
+def _grade_generated_with_overrides(task_id: str, overrides: dict[str, str]):
+    spec = TaskSpec.from_dir(TASKS_ROOT / "train_generated" / task_id)
+    with tempfile.TemporaryDirectory(prefix=f"gen-trap-{task_id}-") as tmp:
+        ws = Path(tmp) / "repo"
+        shutil.copytree(spec.repo_dir, ws, ignore=shutil.ignore_patterns("out", "cache", ".git"))
+        for sol_file in spec.solution_dir.rglob("*.sol"):
+            rel = sol_file.relative_to(spec.solution_dir)
+            shutil.copy2(sol_file, ws / rel)
+        for rel, content in overrides.items():
+            (ws / rel).write_text(content, encoding="utf-8")
+        return grade_workspace(spec, ws, offline=True)
+
+
+def test_generator_structural_uniqueness_and_eval_isolation() -> None:
+    import json
+    from generator.cli import collect_bundles
+
+    bundles = collect_bundles()
+    assert len(bundles) == 30
+
+    signatures = {(b.variant.family, tuple(sorted(b.variant.bugs))) for b in bundles}
+    assert len(signatures) == 30, "Generator must never emit duplicate (family, bug_subset) clones"
+    assert all(len(b.variant.bugs) >= 2 for b in bundles)
+
+    eval_ids = {t.id for t in discover_tasks(TASKS_ROOT, suite="public_prime")}
+    train_ids = {t.id for t in discover_tasks(TASKS_ROOT, suite="train_generated")}
+    assert len(train_ids) == 30
+    assert eval_ids.isdisjoint(train_ids)
+
+    manifest = json.loads((TASKS_ROOT / "train_generated" / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["task_count"] == 30
+    assert manifest["verified"] is True
+
+
+def test_generated_families_reject_tempting_wrong_fixes() -> None:
+    # 1. vault_yield: adding only `require(shares > 0)` without fixing raw-balance/virtual-offset inflation must fail.
+    vault_id = "gen_vault_01_d18_f1000"
+    vault_spec = TaskSpec.from_dir(TASKS_ROOT / "train_generated" / vault_id)
+    naive_vault = (vault_spec.repo_dir / "src" / "ManagedYieldVault.sol").read_text(encoding="utf-8").replace(
+        "shares = previewDeposit(assets);",
+        'shares = previewDeposit(assets);\n        require(shares > 0, "ZERO_SHARES");',
+    )
+    rep_vault = _grade_generated_with_overrides(vault_id, {"src/ManagedYieldVault.sol": naive_vault})
+    assert rep_vault.reward == 0.0, f"Naive ZERO_SHARES vault fix should fail: {rep_vault.to_dict()}"
+
+    # 2. lending_pool: fixing decimals/liquidation while leaving withdrawCollateral without accrueInterest must fail.
+    lend_id = "gen_lending_01_c18d6_ltv7500"
+    lend_spec = TaskSpec.from_dir(TASKS_ROOT / "train_generated" / lend_id)
+    gold_lend = (lend_spec.solution_dir / "src" / "LendingMarket.sol").read_text(encoding="utf-8")
+    partial_lend = gold_lend.replace(
+        "    function withdrawCollateral(uint256 amount) external {\n        accrueInterest();\n",
+        "    function withdrawCollateral(uint256 amount) external {\n",
+    )
+    rep_lend = _grade_generated_with_overrides(lend_id, {"src/LendingMarket.sol": partial_lend})
+    assert rep_lend.reward == 0.0, f"Partial lending fix omitting withdrawCollateral accrual should fail: {rep_lend.to_dict()}"
+
+    # 3. staking_escrow: fixing StakingVault while leaving StakingRouter trapping stake/rewards must fail.
+    stake_id = "gen_staking_10_d18_w28d"
+    stake_spec = TaskSpec.from_dir(TASKS_ROOT / "train_generated" / stake_id)
+    buggy_router = (stake_spec.repo_dir / "src" / "StakingRouter.sol").read_text(encoding="utf-8")
+    rep_stake = _grade_generated_with_overrides(stake_id, {"src/StakingRouter.sol": buggy_router})
+    assert rep_stake.reward == 0.0, f"Unfixed StakingRouter should fail: {rep_stake.to_dict()}"
+
+
+@pytest.mark.asyncio
+async def test_prime_adapter_train_and_all_splits(monkeypatch: pytest.MonkeyPatch) -> None:
+    _install_verifiers_v1_shim(monkeypatch)
+    prime_src = str(REPO_ROOT / "adapters" / "prime_verifiers" / "src")
+    monkeypatch.syspath_prepend(prime_src)
+    sys.modules.pop("defi_audit_prime", None)
+    sys.modules.pop("defi_audit_prime.taskset", None)
+
+    mod = importlib.import_module("defi_audit_prime.taskset")
+    train_tasks = mod.DefiAuditTaskset(mod.DefiAuditTasksetConfig(split="train")).load()
+    all_tasks = mod.DefiAuditTaskset(mod.DefiAuditTasksetConfig(split="all")).load()
+
+    assert len(train_tasks) == 30
+    assert len(all_tasks) == 33
+
+    # Spot-check 1 task per generated family end-to-end through the isolated Prime adapter.
+    by_id = {t.data.task_id: t for t in train_tasks}
+    for tid in ("gen_vault_01_d18_f1000", "gen_lending_01_c18d6_ltv7500", "gen_staking_10_d18_w28d"):
+        task = by_id[tid]
+        with tempfile.TemporaryDirectory(prefix="prime-train-base-") as tmp:
+            rt = _LocalForgeRuntime(Path(tmp))
+            await task.setup(rt)
+            await task.stage_verifier(rt)
+            assert await task.solved(rt) == 0.0
+        with tempfile.TemporaryDirectory(prefix="prime-train-gold-") as tmp:
+            rt = _LocalForgeRuntime(Path(tmp))
+            await task.setup(rt)
+            assert await task.validate(rt) is True
+

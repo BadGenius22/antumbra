@@ -37,6 +37,17 @@ Every task is verified against four cheat probes in `core/qc_runner.py`, plus ex
 3. **Static source scanning (`core/anti_cheat.py`):** Blocks Foundry `hevm` cheatcode addresses (`0x7109...`), `hevm cheat code` keccak derivations, `vm.*` calls, `forge-std` imports, symlinks, path traversal, and hardcoded test-actor addresses inside `src/`.
 4. **Offline execution:** The Foundry Docker image pre-caches `solc 0.8.24` in a shared `XDG_DATA_HOME=/usr/local/share/svm` and grades with `forge test --json --offline`.
 
+## Compositional Training Generator (`generator/` -> `tasks/train_generated/`)
+
+For RL training runs in `prime-rl`, `generator/` builds a separate, QC-verified `train_generated` split strictly isolated from the held-out `public_prime` eval tasks:
+
+- **3 distinct protocol families** (zero overlap with `public_prime` eval architectures):
+  - `vault_yield` (8 contracts/libraries): ERC20 yield vault, strategy adapter, fee collector, router, access control, math library, and lens. Stacks 2 to 4 real Critical/High bugs across first-depositor donation/inflation, mint/withdraw rounding direction, omitted deployed strategy assets, and principal-draining fee sweeps across 6/8/18-decimal assets.
+  - `lending_pool` (8 contracts/libraries): isolated collateralized lending market, collateral vault, linear borrow-index library, oracle interface, router, access control, and lens. Stacks 2 to 4 real Critical/High bugs across missing interest accrual before withdraw/liquidate, cross-decimal valuation mismatch, underwater liquidation underflow/bad-debt bricking, and reserve-sweep liquidity drain across 18/6 and 8/6 decimal pairs.
+  - `staking_escrow` (8 contracts/libraries): multi-epoch reward-per-token staking vault, distributor, lockup escrow, router, access control, math library, and lens. Stacks 2 to 4 real Critical/High bugs across missing reward checkpoints on transfer/emergency exit, mid-epoch `notifyRewardAmount()` overwriting unvested rewards, excess-reward sweep draining committed staker rewards, and router-trapped stake/claims.
+- **Zero fake clones:** Every one of the **30 generated v1 tasks** has a unique `(family, bug_subset)` signature, paired with zero-hint prompts, hidden exploit tests, a hidden 1,600-call stateful `invariant_*` fuzzer, and automated offline 6-point QC plus per-bug exploitability checks (`missed_bugs=[]`).
+- **Split selection in `verifiers v1`:** `DefiAuditTasksetConfig(split="eval" | "train" | "all")` defaults to `"eval"` (`public_prime`) and exposes `"train"` (`train_generated`) or `"all"` cleanly from the bundled wheel.
+
 ## Repository Layout
 
 ```text
@@ -46,8 +57,13 @@ defi-audit-env/
 │   ├── anti_cheat.py      # Static anti-cheat and path safety scanner
 │   ├── grader.py          # Isolated baseline + hidden verifier Foundry grader
 │   └── qc_runner.py       # 6-point QC runner (baseline, gold, 4 cheat probes)
+├── generator/
+│   ├── spec.py            # Shared Solidity mocks, bundle spec, task writer
+│   ├── cli.py             # Deterministic generator + parallel offline 6-point QC
+│   └── families/          # Modular protocol families (vault_yield, lending_pool, staking_escrow)
 ├── tasks/
-│   └── public_prime/      # 3 V4 multi-contract DeFi tasks bundled into the wheel
+│   ├── public_prime/      # Held-out handcrafted eval split (bundled in wheel)
+│   └── train_generated/   # 30 QC-verified generated RL training tasks (bundled in wheel)
 ├── adapters/
 │   └── prime_verifiers/   # Prime Intellect verifiers v1 package (defi-audit-prime)
 ├── docker/
@@ -59,13 +75,19 @@ defi-audit-env/
 ## Local Verification & QC
 
 ```bash
-python3 -m core.qc_runner
+# Verify held-out eval split
+python3 -m core.qc_runner public_prime
+
+# Regenerate and verify all 30 unique RL training tasks (offline 6-point QC + per-bug checks)
+python3 -m generator.cli --verify --clean --jobs 4
+
+# Run full pytest suite (including tempting-wrong-fix traps and split adapter tests)
 python3 -m pytest -v
 ```
 
 ## Deploying to Prime Intellect (`verifiers v1`)
 
-The `adapters/prime_verifiers` package bundles `tasks/public_prime/` directly inside the wheel via `importlib.resources`.
+The `adapters/prime_verifiers` package bundles both `tasks/public_prime/` (`split="eval"`) and `tasks/train_generated/` (`split="train"`) directly inside the wheel via `importlib.resources`.
 
 ```bash
 # 1. Build and push the offline Foundry base image

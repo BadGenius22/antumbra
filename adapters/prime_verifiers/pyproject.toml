@@ -17,4 +17,5 @@ packages = ["src/defi_audit_prime"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "../../tasks/public_prime" = "defi_audit_prime/bundled_tasks"
+"../../tasks/train_generated" = "defi_audit_prime/bundled_train_tasks"
 

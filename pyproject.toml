@@ -18,9 +18,10 @@ dev = [
 
 [project.scripts]
 defi-qc = "core.qc_runner:main"
+defi-gen = "generator.cli:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["core"]
+packages = ["core", "generator"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

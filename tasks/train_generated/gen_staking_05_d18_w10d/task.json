@@ -1,0 +1,29 @@
+{
+  "id": "gen_staking_05_d18_w10d",
+  "suite": "train_generated",
+  "title": "Protocol Fee Staking Vault (10-Day Epoch Rewards and Escrow)",
+  "difficulty": "hard",
+  "category": "defi_staking_rewards",
+  "editable_paths": [
+    "src/StakingVault.sol",
+    "src/StakingRouter.sol",
+    "src/RewardDistributor.sol",
+    "src/LockupEscrow.sol",
+    "src/RewardMathLib.sol",
+    "src/StakingAccessControl.sol",
+    "src/StakingLens.sol"
+  ],
+  "pass_to_pass": [
+    "StakingEscrowTest::test_basicStakeEarnAndClaimFullEpoch",
+    "StakingEscrowTest::test_withdrawReturnsStakedPrincipal",
+    "StakingEscrowTest::test_lockupEscrowPenaltyExpiresAfterDuration"
+  ],
+  "fail_to_pass": [
+    "StakingEscrowSecurityTest::test_transferAndEmergencyWithdrawPreserveExactRewards",
+    "StakingEscrowSecurityTest::test_notifyDuringActiveEpochCarriesForwardLeftover",
+    "StakingEscrowSecurityTest::test_sweepExcessCannotDrainCommittedRewards",
+    "StakingEscrowSecurityTest::test_routerCreditsUserDirectlyWithoutTrappingFunds",
+    "StakingEscrowInvariantTest::invariant_rewardSolvencyAndNoPhantomClaims"
+  ],
+  "prompt": "Perform a pre-launch security audit of the multi-contract epoch staking, reward distribution, and escrow protocol in `src/`.\n\nProtocol overview:\n- `StakingVault` manages staked ERC20 positions, stake transfers, emergency exits, continuous reward-per-token accrual across funded epochs, and excess-reward sweeping.\n- `RewardDistributor` funds reward epochs; `StakingRouter` routes user stakes and reward claims; `LockupEscrow`, `StakingAccessControl`, `RewardMathLib`, and `StakingLens` provide lockup penalties, governance, math, and telemetry.\n\nAudit the entire codebase in `src/` and fix every reward-accounting, checkpoint, epoch-rollover, custody, and routing vulnerability across all contracts. Preserve all existing constructor and external signatures and verify all tests in `test/StakingEscrow.t.sol` pass with `forge test`."
+}

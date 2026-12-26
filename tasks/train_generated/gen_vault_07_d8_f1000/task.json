@@ -1,0 +1,29 @@
+{
+  "id": "gen_vault_07_d8_f1000",
+  "suite": "train_generated",
+  "title": "BTC Yield Aggregator (8-Decimal Accounting and Strategy Allocation)",
+  "difficulty": "hard",
+  "category": "defi_vault_accounting",
+  "editable_paths": [
+    "src/ManagedYieldVault.sol",
+    "src/YieldStrategyAdapter.sol",
+    "src/VaultMathLib.sol",
+    "src/VaultAccessControl.sol",
+    "src/VaultFeeCollector.sol",
+    "src/VaultRouter.sol",
+    "src/VaultLens.sol"
+  ],
+  "pass_to_pass": [
+    "VaultYieldTest::test_basicDepositAndRedeemRoundTrip",
+    "VaultYieldTest::test_strategyAllocationRecallAndYieldHarvest",
+    "VaultYieldTest::test_routerDepositWithSlippage"
+  ],
+  "fail_to_pass": [
+    "VaultYieldSecurityTest::test_firstDepositorDonationCannotStealVictimDeposit",
+    "VaultYieldSecurityTest::test_mintAndWithdrawRoundInVaultFavor",
+    "VaultYieldSecurityTest::test_strategyDeploymentDoesNotDiluteSharePrice",
+    "VaultYieldSecurityTest::test_feeSweepCannotDrainLpPrincipal",
+    "VaultYieldInvariantTest::invariant_vaultSolvencyAndFairAccounting"
+  ],
+  "prompt": "Perform a pre-launch security audit of the multi-contract pooled yield vault and strategy allocation protocol in `src/`.\n\nProtocol overview:\n- `ManagedYieldVault` accepts ERC20 deposits, mints proportional LP shares, supports exact-asset and exact-share exits, allocates idle capital to `YieldStrategyAdapter`, harvests strategy yield with a basis-point performance fee, and lets governance sweep protocol fees.\n- `VaultRouter` provides slippage-checked user deposit entrypoints; `VaultAccessControl`, `VaultMathLib`, `VaultFeeCollector`, and `VaultLens` provide governance, math, treasury tracking, and read-only telemetry.\n\nAudit the entire codebase in `src/` and fix every share-accounting, rounding, custody, and solvency vulnerability across all contracts. Preserve all existing constructor and external signatures and verify all tests in `test/VaultYield.t.sol` pass with `forge test`."
+}

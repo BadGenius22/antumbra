@@ -1,0 +1,28 @@
+{
+  "id": "gen_lending_08_c8d6_ltv7800",
+  "suite": "train_generated",
+  "title": "Cross-Decimal BTC Market (8/6-Decimal Accrual and Liquidation)",
+  "difficulty": "hard",
+  "category": "defi_lending_liquidation",
+  "editable_paths": [
+    "src/LendingMarket.sol",
+    "src/CollateralVault.sol",
+    "src/InterestRateLib.sol",
+    "src/MarketAccessControl.sol",
+    "src/MarketRouter.sol",
+    "src/MarketLens.sol"
+  ],
+  "pass_to_pass": [
+    "LendingPoolTest::test_supplyBorrowRepayAndWithdraw",
+    "LendingPoolTest::test_routerDepositAndRepayFlow",
+    "LendingPoolTest::test_healthyPositionCannotBeLiquidated"
+  ],
+  "fail_to_pass": [
+    "LendingPoolSecurityTest::test_accrueInterestEnforcedBeforeWithdrawAndLiquidate",
+    "LendingPoolSecurityTest::test_decimalNormalizationPreventsUncollateralizedBorrow",
+    "LendingPoolSecurityTest::test_underwaterPositionLiquidatesAndRecordsBadDebt",
+    "LendingPoolSecurityTest::test_withdrawReservesCannotDrainSupplierLiquidity",
+    "LendingPoolInvariantTest::invariant_marketSolvencyAndReserveIsolation"
+  ],
+  "prompt": "Perform a pre-launch security audit of the isolated collateralized lending market and liquidation protocol in `src/`.\n\nProtocol overview:\n- `LendingMarket` manages lender liquidity, collateralized borrowing against arbitrary-decimal ERC20 collateral and debt assets priced via `IPriceOracle`, linear borrow-index interest accrual, underwater liquidations with bad-debt accounting, and protocol reserves.\n- `CollateralVault` custodies collateral; `MarketRouter` batches collateral deposits and repayments; `MarketAccessControl`, `InterestRateLib`, and `MarketLens` provide governance, math, and telemetry.\n\nAudit the entire codebase in `src/` and fix every valuation, accrual, liquidation, bad-debt, and reserve-isolation vulnerability across all contracts. Preserve all existing constructor and external signatures and verify all tests in `test/LendingPool.t.sol` pass with `forge test`."
+}
