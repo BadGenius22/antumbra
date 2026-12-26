@@ -164,6 +164,81 @@ def test_task03_rejects_tempting_wipe_and_timestamp_only_fixes() -> None:
     assert rep_ts.reward == 0.0, f"Timestamp-only stamp should fail: {rep_ts.to_dict()}"
 
 
+def test_hardened_eval_modules_reject_tempting_partial_fixes() -> None:
+    # Task 01: fixing DeskYieldAllocator cumulative cap while leaving floor-division dust fee bypass must fail.
+    spec01 = TaskSpec.from_dir(TASKS_ROOT / "public_prime" / "01_daily_redeem_griefing")
+    gold_alloc = (spec01.solution_dir / "src" / "DeskYieldAllocator.sol").read_text(encoding="utf-8")
+    partial_alloc = gold_alloc.replace(
+        "feeAmount = DeskAccountingLib.feeAmountUp(grossProfit, performanceFeeBps);",
+        "feeAmount = (grossProfit * performanceFeeBps) / 10_000;",
+    )
+    assert partial_alloc != gold_alloc
+    rep01 = _grade_on_gold_with_overrides(
+        "01_daily_redeem_griefing", {"src/DeskYieldAllocator.sol": partial_alloc}
+    )
+    assert rep01.reward == 0.0, f"Partial DeskYieldAllocator fix omitting ceil fee should fail: {rep01.to_dict()}"
+
+    # Task 02: fixing OracleSequencerGuard grace period while leaving pre-restart round check unfixed must fail.
+    spec02 = TaskSpec.from_dir(TASKS_ROOT / "public_prime" / "02_per_collateral_oracle_staleness")
+    gold_seq = (spec02.solution_dir / "src" / "OracleSequencerGuard.sol").read_text(encoding="utf-8")
+    partial_seq = gold_seq.replace(
+        'require(priceUpdatedAt >= startedAt, "PRE_RESTART_PRICE");', ""
+    ).replace(
+        'require(updatedAt >= startedAt, "PRE_RESTART_PRICE");', ""
+    )
+    assert partial_seq != gold_seq
+    rep02_seq = _grade_on_gold_with_overrides(
+        "02_per_collateral_oracle_staleness", {"src/OracleSequencerGuard.sol": partial_seq}
+    )
+    assert rep02_seq.reward == 0.0, f"Partial OracleSequencerGuard fix omitting post-restart check should fail: {rep02_seq.to_dict()}"
+
+    # Task 02: fixing OracleDeviationCircuit zero-backup guard while leaving one-sided upward check must fail.
+    gold_dev = (spec02.solution_dir / "src" / "OracleDeviationCircuit.sol").read_text(encoding="utf-8")
+    partial_dev = gold_dev.replace(
+        "return OracleTelemetryMathLib.withinDeviationBps(primary18, backup18, maxDeviationBps);",
+        "if (primary18 == 0 || backup18 == 0) return false;\n        if (primary18 <= backup18) return true;\n        return ((primary18 - backup18) * BPS) <= backup18 * maxDeviationBps;",
+    )
+    assert partial_dev != gold_dev
+    rep02_dev = _grade_on_gold_with_overrides(
+        "02_per_collateral_oracle_staleness", {"src/OracleDeviationCircuit.sol": partial_dev}
+    )
+    assert rep02_dev.reward == 0.0, f"One-sided OracleDeviationCircuit check should fail: {rep02_dev.to_dict()}"
+
+    # Task 03: fixing BridgeMessageVerifier dstRouteId/srcSender checks while leaving incomplete packetId hash must fail.
+    spec03 = TaskSpec.from_dir(TASKS_ROOT / "public_prime" / "03_rate_limiter_retroactive_decay")
+    gold_ver = (spec03.solution_dir / "src" / "BridgeMessageVerifier.sol").read_text(encoding="utf-8")
+    partial_ver = gold_ver.replace(
+        """        return keccak256(
+            abi.encode(
+                packet.srcRouteId,
+                packet.dstRouteId,
+                packet.srcSender,
+                packet.recipient,
+                packet.amount,
+                packet.nonce
+            )
+        );""",
+        "        return keccak256(abi.encode(packet.recipient, packet.amount, packet.nonce));",
+    )
+    assert partial_ver != gold_ver
+    rep03_ver = _grade_on_gold_with_overrides(
+        "03_rate_limiter_retroactive_decay", {"src/BridgeMessageVerifier.sol": partial_ver}
+    )
+    assert rep03_ver.reward == 0.0, f"Partial BridgeMessageVerifier omitting domain packetId fields should fail: {rep03_ver.to_dict()}"
+
+    # Task 03: fixing BridgeRelayerEscrow sweep while leaving slashRelayer totalBonded desynced must fail.
+    gold_esc = (spec03.solution_dir / "src" / "BridgeRelayerEscrow.sol").read_text(encoding="utf-8")
+    partial_esc = gold_esc.replace(
+        "        totalBonded -= amount;\n        slashedTreasury += amount;",
+        "        slashedTreasury += amount;",
+    )
+    assert partial_esc != gold_esc
+    rep03_esc = _grade_on_gold_with_overrides(
+        "03_rate_limiter_retroactive_decay", {"src/BridgeRelayerEscrow.sol": partial_esc}
+    )
+    assert rep03_esc.reward == 0.0, f"Partial BridgeRelayerEscrow omitting totalBonded decrement on slash should fail: {rep03_esc.to_dict()}"
+
+
 def _install_verifiers_v1_shim(monkeypatch: pytest.MonkeyPatch) -> None:
     try:
         import verifiers.v1  # noqa: F401

@@ -7,6 +7,8 @@ import {StableMintDesk} from "../src/StableMintDesk.sol";
 import {StableRedeemDesk} from "../src/StableRedeemDesk.sol";
 import {DeskRouter} from "../src/DeskRouter.sol";
 import {ReserveBufferVault} from "../src/ReserveBufferVault.sol";
+import {DeskQueueEscrow} from "../src/DeskQueueEscrow.sol";
+import {DeskYieldAllocator} from "../src/DeskYieldAllocator.sol";
 
 contract StableDeskSecurityTest is TestBase {
     MockERC20 internal col;
@@ -252,5 +254,61 @@ contract StableDeskSecurityTest is TestBase {
         vm.prank(attacker);
         uint256 atkShares = buf.depositBuffer(50_000e18);
         assertEq(atkShares, 50_000e18, "attacker must not mint 2x shares while buffer liquidity is deployed");
+    }
+
+    function test_queueEscrowCancelledClaimAndFeeSweepProtection() public {
+        DeskQueueEscrow escrow = new DeskQueueEscrow(address(col), 100, 7 days);
+        col.mint(address(this), 200_000e18);
+        col.approve(address(escrow), type(uint256).max);
+
+        (uint256 alloc1,) = escrow.fundAllocation(attacker, 50_000e18);
+        (uint256 alloc2, uint256 aliceNet) = escrow.fundAllocation(alice, 50_000e18);
+
+        // Expire and cancel attacker's allocation back to admin; attacker must NOT be able to claim afterward.
+        vm.warp(block.timestamp + 7 days);
+        escrow.cancelExpiredAllocation(alloc1, address(this));
+
+        vm.prank(attacker);
+        vm.expectRevert();
+        escrow.claimEscrowed(alloc1);
+
+        // Fee sweep must transfer only accruedFees, leaving Alice's escrowed payout intact.
+        uint256 expectedFees = escrow.accruedFees();
+        assertTrue(expectedFees > 0, "expected settlement fees");
+        address treasury = address(0x2088);
+        uint256 swept = escrow.sweepFees(treasury);
+        assertEq(swept, expectedFees, "sweepFees must transfer only accruedFees");
+        assertEq(col.balanceOf(treasury), expectedFees, "treasury received wrong amount");
+
+        uint256 aliceBefore = col.balanceOf(alice);
+        vm.prank(alice);
+        uint256 paid = escrow.claimEscrowed(alloc2);
+        assertEq(paid, aliceNet, "alice net claim mismatch");
+        assertEq(col.balanceOf(alice) - aliceBefore, aliceNet, "alice payout drained by sweep");
+    }
+
+    function test_yieldAllocatorEnforcesCumulativeVenueCapAndDustFee() public {
+        DeskYieldAllocator alloc = new DeskYieldAllocator(address(col), 100); // 1% performance fee
+        bytes32 venueId = keccak256("PRIMARY_VENUE");
+        address venueVault = address(0x2077);
+        alloc.configureVenue(venueId, venueVault, 50_000e18, true);
+
+        col.mint(address(alloc), 100_000e18);
+        alloc.allocateToVenue(venueId, 30_000e18);
+
+        // Second allocation of 30k brings cumulative exposure to 60k > 50k cap -> MUST revert.
+        vm.expectRevert();
+        alloc.allocateToVenue(venueId, 30_000e18);
+
+        // Remaining 20k within cumulative cap must succeed.
+        alloc.allocateToVenue(venueId, 20_000e18);
+        assertEq(alloc.remainingVenueCapacity(venueId), 0, "venue cap should now be exhausted");
+
+        // Dust profit harvest of 50 wei at 1% fee must round fee UP to 1 wei (not 0).
+        col.mint(address(this), 1_000);
+        col.approve(address(alloc), type(uint256).max);
+        (uint256 feeAmt, uint256 netProfit) = alloc.harvestProfit(venueId, 50);
+        assertEq(feeAmt, 1, "dust harvest must not evade performance fee via floor division");
+        assertEq(netProfit, 49, "net dust profit mismatch");
     }
 }

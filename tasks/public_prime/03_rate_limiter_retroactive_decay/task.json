@@ -1,7 +1,7 @@
 {
   "id": "03_rate_limiter_retroactive_decay",
   "suite": "public_prime",
-  "title": "Cross-Chain Bridge Rate Limiter, Directional Token Pool, and Settlement Custody",
+  "title": "Cross-Chain Bridge Rate Limiter, Directional Token Pool, Packet Verifier, and Relayer Escrow",
   "difficulty": "frontier",
   "category": "defi_rate_limiter_math",
   "editable_paths": [
@@ -13,7 +13,13 @@
     "src/BridgeRouteConfig.sol",
     "src/BridgeFeeMathLib.sol",
     "src/BridgeRouter.sol",
-    "src/BridgeLens.sol"
+    "src/BridgeLens.sol",
+    "src/BridgeAccountingLib.sol",
+    "src/BridgeTimelockAdmin.sol",
+    "src/BridgeEmergencyBreaker.sol",
+    "src/BridgeMessageVerifier.sol",
+    "src/BridgeRelayerEscrow.sol",
+    "src/BridgeHealthReporter.sol"
   ],
   "pass_to_pass": [
     "BridgeQuotaTest::test_linearDecayAndEnforcement",
@@ -28,7 +34,9 @@
     "BridgeQuotaSecurityTest::testFuzz_reconfigPreservesSettledInFlightAndForwardDecay",
     "BridgeQuotaSecurityTest::test_poolInboundReleaseUsesInboundBucketAndSweepProtectsLockedPrincipal",
     "BridgeQuotaSecurityTest::test_poolFeeRoundingUpAndRefundReplayProtection",
+    "BridgeQuotaSecurityTest::test_messageVerifierEnforcesPeerDstRouteAndCrossRoutePacketIsolation",
+    "BridgeQuotaSecurityTest::test_relayerEscrowSlashAccountingAndSweepProtectActiveBonds",
     "BridgeQuotaInvariantTest::invariant_quotaReconfigAndPoolSolvency"
   ],
-  "prompt": "Perform a pre-launch security audit of the multi-contract cross-chain bridge gateway, token pool, and rolling rate-limiting protocol in `src/`.\n\nProtocol overview:\n- `QuotaRegistry` (backed by `QuotaMath`) enforces rolling linear-decay rate limits keyed by `(caller, routeId, isOutbound)` with sentinel conventions (`limit == 0` unlimited, `window == 0` per-tx cap only) and live governance updates via `setQuota()`.\n- `BridgeGateway` handles outbound dispatches and inbound settlements, while `BridgeTokenPool` escrows bridged ERC20 tokens, collects basis-point protocol fees, releases inbound transfers, processes failed-transfer refunds, and sweeps fees.\n- `BridgeAccessControl`, `BridgeRouteConfig`, `BridgeFeeMathLib`, `BridgeRouter`, and `BridgeLens` provide role controls, route policy metadata, fee helpers, routing, and telemetry.\n\nAudit the entire codebase in `src/` and fix every security, math, state-transition, and custody vulnerability across all contracts. Preserve all existing external signatures and verify all tests in `test/BridgeQuota.t.sol` pass with `forge test`."
+  "prompt": "Perform a pre-launch security audit of the multi-contract cross-chain bridge gateway, token pool, packet verification, relayer bond escrow, and rolling rate-limiting protocol in `src/`.\n\nProtocol overview:\n- `QuotaRegistry` (backed by `QuotaMath`) enforces rolling linear-decay rate limits keyed by `(caller, routeId, isOutbound)` with sentinel conventions (`limit == 0` unlimited, `window == 0` per-tx cap only) and live governance updates via `setQuota()`.\n- `BridgeGateway` handles outbound dispatches and inbound settlements, while `BridgeTokenPool` escrows bridged ERC20 tokens, collects basis-point protocol fees, releases inbound transfers, processes failed-transfer refunds, and sweeps fees.\n- `BridgeMessageVerifier` authenticates inbound cross-chain packets against configured trusted remote peers and destination route identity, tracks executed packets to prevent replay, and consumes inbound route quota.\n- `BridgeRelayerEscrow` custodies relayer security bonds and unclaimed delivery fees, supports admin slashing of misbehaving relayers, and lets governance sweep slashed treasury balances.\n- `BridgeAccessControl`, `BridgeRouteConfig`, `BridgeFeeMathLib`, `BridgeRouter`, `BridgeLens`, `BridgeAccountingLib`, `BridgeTimelockAdmin`, `BridgeEmergencyBreaker`, and `BridgeHealthReporter` provide role controls, route policy metadata, fee helpers, timelocked governance, emergency circuit breakers, routing, and telemetry.\n\nAudit the entire codebase in `src/` and fix every security, math, state-transition, authentication, and custody vulnerability across all contracts. Preserve all existing external signatures and verify all tests in `test/BridgeQuota.t.sol` pass with `forge test`."
 }

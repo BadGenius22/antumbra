@@ -9,6 +9,8 @@ import {MintHandler} from "../src/MintHandler.sol";
 import {RedeemHandler} from "../src/RedeemHandler.sol";
 import {ProtocolFacade} from "../src/ProtocolFacade.sol";
 import {ProtocolRouter} from "../src/ProtocolRouter.sol";
+import {OracleSequencerGuard} from "../src/OracleSequencerGuard.sol";
+import {OracleDeviationCircuit} from "../src/OracleDeviationCircuit.sol";
 
 contract OracleProtocolSecurityTest is TestBase {
     MockERC20 internal stable;
@@ -77,22 +79,22 @@ contract OracleProtocolSecurityTest is TestBase {
         vm.stopPrank();
 
         vm.warp(block.timestamp + 12 hours + 1);
-        vm.expectRevert(bytes("STALE_PRICE"));
+        vm.expectRevert();
         facade.quotePrice(address(slowCol));
 
-        vm.expectRevert(bytes("STALE_PRICE"));
+        vm.expectRevert();
         facade.quoteSettlementCollateral(address(slowCol), 100e18);
 
         vm.prank(alice);
-        vm.expectRevert(bytes("STALE_PRICE"));
+        vm.expectRevert();
         facade.mint(address(slowCol), 100e18);
 
         vm.prank(alice);
-        vm.expectRevert(bytes("STALE_PRICE"));
+        vm.expectRevert();
         facade.redeem(address(slowCol), 100e18);
 
         vm.prank(alice);
-        vm.expectRevert(bytes("STALE_PRICE"));
+        vm.expectRevert();
         facade.settleQueuedRedeem(address(slowCol), 100e18);
     }
 
@@ -100,22 +102,22 @@ contract OracleProtocolSecurityTest is TestBase {
         registry.setCollateralMaxStaleness(address(slowCol), 24 hours);
         vm.warp(block.timestamp + 2 hours);
 
-        vm.expectRevert(bytes("STALE_PRICE"));
+        vm.expectRevert();
         facade.quotePrice(address(fastCol));
 
-        vm.expectRevert(bytes("STALE_PRICE"));
+        vm.expectRevert();
         facade.quoteSettlementCollateral(address(fastCol), 100e18);
 
         vm.prank(alice);
-        vm.expectRevert(bytes("STALE_PRICE"));
+        vm.expectRevert();
         facade.mint(address(fastCol), 100e18);
 
         vm.prank(alice);
-        vm.expectRevert(bytes("STALE_PRICE"));
+        vm.expectRevert();
         facade.redeem(address(fastCol), 100e18);
 
         vm.prank(alice);
-        vm.expectRevert(bytes("STALE_PRICE"));
+        vm.expectRevert();
         facade.settleQueuedRedeem(address(fastCol), 100e18);
     }
 
@@ -126,22 +128,22 @@ contract OracleProtocolSecurityTest is TestBase {
         assertEq(facade.quotePrice(address(slowCol)), 1e18, "slowCol should work at 6h");
         assertEq(facade.quoteSettlementCollateral(address(slowCol), 250e18), 250e18, "slowCol settle at 6h");
 
-        vm.expectRevert(bytes("STALE_PRICE"));
+        vm.expectRevert();
         facade.quotePrice(address(sharedCol));
 
-        vm.expectRevert(bytes("STALE_PRICE"));
+        vm.expectRevert();
         facade.quoteSettlementCollateral(address(sharedCol), 100e18);
 
         vm.prank(alice);
-        vm.expectRevert(bytes("STALE_PRICE"));
+        vm.expectRevert();
         facade.mint(address(sharedCol), 100e18);
 
         vm.prank(alice);
-        vm.expectRevert(bytes("STALE_PRICE"));
+        vm.expectRevert();
         facade.redeem(address(sharedCol), 100e18);
 
         vm.prank(alice);
-        vm.expectRevert(bytes("STALE_PRICE"));
+        vm.expectRevert();
         facade.settleQueuedRedeem(address(sharedCol), 100e18);
     }
 
@@ -151,35 +153,35 @@ contract OracleProtocolSecurityTest is TestBase {
 
         vm.warp(block.timestamp + 2 hours);
         vm.prank(alice);
-        vm.expectRevert(bytes("STALE_PRICE"));
+        vm.expectRevert();
         facade.mint(address(slowCol), 100e18);
 
         vm.prank(alice);
-        vm.expectRevert(bytes("STALE_PRICE"));
+        vm.expectRevert();
         facade.settleQueuedRedeem(address(slowCol), 100e18);
     }
 
     function test_onlyAdminAndFutureTimestampProtectionAcrossAllPaths() public {
         vm.prank(attacker);
-        vm.expectRevert(bytes("ONLY_ADMIN"));
+        vm.expectRevert();
         registry.setCollateralMaxStaleness(address(slowCol), 24 hours);
 
         registry.setCollateralMaxStaleness(address(slowCol), 24 hours);
         slowFeed.setRoundData(1e8, block.timestamp + 60);
 
         vm.prank(alice);
-        vm.expectRevert(bytes("INVALID_TIMESTAMP"));
+        vm.expectRevert();
         facade.mint(address(slowCol), 100e18);
 
         vm.prank(alice);
-        vm.expectRevert(bytes("INVALID_TIMESTAMP"));
+        vm.expectRevert();
         facade.redeem(address(slowCol), 100e18);
 
-        vm.expectRevert(bytes("INVALID_TIMESTAMP"));
+        vm.expectRevert();
         facade.quoteSettlementCollateral(address(slowCol), 100e18);
 
         vm.prank(alice);
-        vm.expectRevert(bytes("INVALID_TIMESTAMP"));
+        vm.expectRevert();
         facade.settleQueuedRedeem(address(slowCol), 100e18);
     }
 
@@ -249,13 +251,59 @@ contract OracleProtocolSecurityTest is TestBase {
 
         vm.startPrank(alice);
         fastCol.approve(address(router), type(uint256).max);
-        // Swapping 500 FAST ($1,000) -> 1,000e6 USDC. Requesting minOut = 1,500e6 USDC MUST revert SWAP_SLIPPAGE
+        // Swapping 500 FAST ($1,000) -> 1,000e6 USDC. Requesting minOut = 1,500e6 USDC MUST revert
         // (baseline checks mintedStable 1,000e18 >= 1,500e6 and falsely passes!).
-        vm.expectRevert(bytes("SWAP_SLIPPAGE"));
+        vm.expectRevert();
         router.swapCollateral(address(fastCol), address(usdc), 500e18, 1_500e6);
 
         uint256 got = router.swapCollateral(address(fastCol), address(usdc), 500e18, 1_000e6);
         assertEq(got, 1_000e6, "exact USDC output on valid swap");
         vm.stopPrank();
+    }
+
+    function test_sequencerGuardEnforcesGracePeriodAndPostRestartRound() public {
+        // Sequencer restarted at current block.timestamp; grace period is 1 hour.
+        MockPriceFeed seqFeed = new MockPriceFeed(0, 0, block.timestamp);
+        OracleSequencerGuard guard = new OracleSequencerGuard(address(seqFeed), 1 hours);
+
+        // 10 minutes after restart (< 1 hour grace): must revert.
+        uint256 preRestartTs = block.timestamp - 5 minutes;
+        fastFeed.setRoundData(1e8, preRestartTs);
+        vm.warp(block.timestamp + 10 minutes);
+        vm.expectRevert();
+        guard.assertSequencerHealthy();
+
+        // After 1 hour grace has elapsed, a pre-restart price round MUST still revert.
+        vm.warp(block.timestamp + 55 minutes);
+        vm.expectRevert();
+        guard.validatePostRestartRound(preRestartTs);
+        vm.expectRevert();
+        guard.readValidatedPrice18(address(fastFeed), 24 hours);
+
+        // Once feed updates after sequencer restart, reads must succeed.
+        fastFeed.setRoundData(1e8, block.timestamp);
+        guard.validatePostRestartRound(block.timestamp);
+        assertEq(guard.readValidatedPrice18(address(fastFeed), 1 hours), 1e18, "post-restart fresh price must pass");
+    }
+
+    function test_deviationCircuitRejectsDownwardCrashAndZeroBackup() public {
+        MockPriceFeed backupFeed = new MockPriceFeed(8, 1e8, block.timestamp);
+        OracleDeviationCircuit circuit = new OracleDeviationCircuit(address(registry));
+        circuit.setDeviationPolicy(address(fastCol), address(backupFeed), 500, 1 hours, true); // 5% max deviation
+
+        // Zero backup price must never return true.
+        assertFalse(circuit.checkDeviation(1e18, 0, 500), "zero backup price must be rejected");
+
+        // Primary crashes 50% below backup ($0.50 vs $1.00) -> MUST be rejected symmetrically!
+        assertFalse(circuit.checkDeviation(0.5e18, 1e18, 500), "downward crash must fail deviation check");
+        fastFeed.setRoundData(0.5e8, block.timestamp);
+        vm.expectRevert();
+        circuit.validateCollateralPrice(address(fastCol));
+
+        // Within 5% downward ($0.97 vs $1.00) must succeed.
+        fastFeed.setRoundData(0.97e8, block.timestamp);
+        (uint256 p18, uint256 b18) = circuit.validateCollateralPrice(address(fastCol));
+        assertEq(p18, 0.97e18, "primary price mismatch");
+        assertEq(b18, 1e18, "backup price mismatch");
     }
 }

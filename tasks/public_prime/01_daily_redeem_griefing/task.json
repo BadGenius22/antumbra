@@ -12,7 +12,13 @@
     "src/DeskMathLib.sol",
     "src/ReserveBufferVault.sol",
     "src/DeskRouter.sol",
-    "src/DeskLens.sol"
+    "src/DeskLens.sol",
+    "src/DeskAccountingLib.sol",
+    "src/DeskTimelockQueue.sol",
+    "src/DeskCircuitBreaker.sol",
+    "src/DeskQueueEscrow.sol",
+    "src/DeskYieldAllocator.sol",
+    "src/DeskTreasuryReporter.sol"
   ],
   "pass_to_pass": [
     "StableDeskTest::test_honestHolderInstantRedeemWithinCap",
@@ -29,7 +35,9 @@
     "StableDeskSecurityTest::test_instantRedeemCannotDrainQueuedSettlementReserve",
     "StableDeskSecurityTest::test_routerRedeemCannotBypassSameDayQueueOrTrapQueuedUser",
     "StableDeskSecurityTest::test_bufferVaultRefillDoesNotDiluteSharePrice",
+    "StableDeskSecurityTest::test_queueEscrowCancelledClaimAndFeeSweepProtection",
+    "StableDeskSecurityTest::test_yieldAllocatorEnforcesCumulativeVenueCapAndDustFee",
     "StableDeskInvariantTest::invariant_dailyCapAndReserveSolvency"
   ],
-  "prompt": "Perform a pre-launch security audit of the multi-contract stablecoin mint, redemption desk, and reserve buffer protocol in `src/`.\n\nProtocol overview:\n- `StableMintDesk` mints protocol stablecoins 1:1 against collateral deposited into `StableRedeemDesk` via `directMint()` and `mintFor()`.\n- `StableRedeemDesk` handles instant redemptions up to a gross per-calendar-day collateral outflow cap (`dailyInstantCap`) and routes excess or same-day minted redemptions to an admin-settled queue (`settleQueued()`), ensuring prior-day holders are not griefed by same-day mint/redeem round-trips while gross daily instant outflow never exceeds `dailyInstantCap`.\n- `ReserveBufferVault` pools LP reserve liquidity that operations can deploy to and return from `StableRedeemDesk`; `DeskRouter` provides user-facing routed mint and redeem helpers; `DeskAccessControl`, `DeskConfig`, `DeskMathLib`, and `DeskLens` provide governance, math, and telemetry.\n\nAudit the entire codebase in `src/` and fix every security, composability, share-accounting, and solvency vulnerability across all contracts. Preserve all existing constructor and external signatures and verify all tests in `test/StableDesk.t.sol` pass with `forge test`."
+  "prompt": "Perform a pre-launch security audit of the multi-contract stablecoin mint, redemption desk, reserve buffer, escrow, and yield-allocation protocol in `src/`.\n\nProtocol overview:\n- `StableMintDesk` mints protocol stablecoins 1:1 against collateral deposited into `StableRedeemDesk` via `directMint()` and `mintFor()`.\n- `StableRedeemDesk` handles instant redemptions up to a gross per-calendar-day collateral outflow cap (`dailyInstantCap`) and routes excess or same-day minted redemptions to an admin-settled queue (`settleQueued()`), ensuring prior-day holders are not griefed by same-day mint/redeem round-trips while gross daily instant outflow never exceeds `dailyInstantCap`.\n- `ReserveBufferVault` pools LP reserve liquidity that operations can deploy to and return from `StableRedeemDesk`; `DeskQueueEscrow` escrows settled collateral claims with expiry cancellation and settlement fees; `DeskYieldAllocator` deploys reserve collateral across whitelisted yield venues under per-venue exposure caps and harvests yield with protocol performance fees.\n- `DeskRouter` provides user-facing routed mint and redeem helpers; `DeskAccessControl`, `DeskConfig`, `DeskMathLib`, `DeskAccountingLib`, `DeskTimelockQueue`, `DeskCircuitBreaker`, `DeskTreasuryReporter`, and `DeskLens` provide governance, timelock, circuit-breaker, math, and telemetry.\n\nAudit the entire codebase in `src/` and fix every security, composability, share-accounting, custody, exposure-cap, and solvency vulnerability across all contracts. Preserve all existing constructor and external signatures and verify all tests in `test/StableDesk.t.sol` pass with `forge test`."
 }
