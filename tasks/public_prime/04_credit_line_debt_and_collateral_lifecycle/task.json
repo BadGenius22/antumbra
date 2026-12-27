@@ -1,0 +1,39 @@
+{
+  "id": "04_credit_line_debt_and_collateral_lifecycle",
+  "suite": "public_prime",
+  "title": "Isolated Credit Line Debt Accounting, Collateral Escrow Lifecycle, Liquidation, and Position Settlement",
+  "difficulty": "frontier",
+  "category": "defi_credit_line_lifecycle",
+  "editable_paths": [
+    "src/CreditMathLib.sol",
+    "src/CreditAccessControl.sol",
+    "src/CreditTimelockAdmin.sol",
+    "src/CreditDebtToken.sol",
+    "src/CreditInterestModel.sol",
+    "src/CreditOracleRegistry.sol",
+    "src/CollateralEscrowVault.sol",
+    "src/CreditCollateralController.sol",
+    "src/CreditLineMarket.sol",
+    "src/CreditLiquidationEngine.sol",
+    "src/CreditPositionSettlement.sol",
+    "src/CreditLens.sol",
+    "src/CreditRiskReporter.sol"
+  ],
+  "pass_to_pass": [
+    "CreditLineProtocolTest::test_depositBorrowAccrueAndFullRepayLifecycle",
+    "CreditLineProtocolTest::test_liquidationWorksWhenCollateralPriceDrops",
+    "CreditLineProtocolTest::test_distinctTokenClosePositionSettlement"
+  ],
+  "fail_to_pass": [
+    "CreditLineSecurityTest::test_terminalPartialShareRepaymentDoesNotStrandBorrowShares",
+    "CreditLineSecurityTest::test_repaySucceedsWhenPendingFeesExceedMinterCeiling",
+    "CreditLineSecurityTest::test_zeroAmountRepayCannotInflateCarryoverFees",
+    "CreditLineSecurityTest::test_revocationBoundaryIsStrictlyAsymmetricAtCutoff",
+    "CreditLineSecurityTest::test_escrowWithdrawalDecrementsExactSharesBurnedAcrossRateChanges",
+    "CreditLineSecurityTest::test_oracleStaticConfigValidationClearSymmetryAndUnpricedOnboardingGuard",
+    "CreditLineSecurityTest::test_liquidationRoundsSeizureDownToNeverExceedBonusCap",
+    "CreditLineSecurityTest::test_settlementProtectsPreApprovedHashDeltaAndSameTokenClose",
+    "CreditLineInvariantTest::invariant_creditLineAccountingAndEscrowParity"
+  ],
+  "prompt": "Perform a pre-launch security audit of the multi-contract isolated credit-line, collateral escrow, liquidation, and atomic position-settlement protocol in `src/`.\n\nProtocol overview:\n- `CreditDebtToken` mints and burns the protocol stablecoin for authorized credit markets under per-market `minterCeiling` and `marketMinted` accounting.\n- `CreditOracleRegistry` supplies 18-decimal collateral pricing via either Chainlink-compatible feeds or governed static prices, while `CollateralEscrowVault` and `CreditCollateralController` custody yield-bearing collateral vault shares, enforce LTV health checks on withdrawals, and execute liquidation seizures.\n- `CreditLineMarket` manages the isolated credit account lifecycle: share-based borrowing and repayment (`repay()` by asset or share denomination), interest and carryover fee accrual, pending fee minting, revocation scheduling/finalization, and clean `rotateCreditAccount()` transitions.\n- `CreditLiquidationEngine` forecloses unhealthy positions across single or multiple collaterals under configured liquidation bonuses and socializes unbacked bad debt.\n- `CreditPositionSettlement` settles pre-approved swap-and-close intents against an external swap executor, repaying live debt and returning excess balances.\n- `CreditAccessControl`, `CreditTimelockAdmin`, `CreditInterestModel`, `CreditMathLib`, `CreditLens`, and `CreditRiskReporter` provide governance, timelock controls, rate modeling, math helpers, and telemetry.\n\nAudit the entire codebase in `src/` and fix every security, accounting, rounding, state-transition, oracle-lifecycle, and settlement vulnerability across all contracts. Preserve all existing constructor and external signatures and verify all tests in `test/CreditLineProtocol.t.sol` pass with `forge test`."
+}

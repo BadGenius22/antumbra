@@ -24,6 +24,7 @@ EXPECTED_TASK_IDS = [
     "01_daily_redeem_griefing",
     "02_per_collateral_oracle_staleness",
     "03_rate_limiter_retroactive_decay",
+    "04_credit_line_debt_and_collateral_lifecycle",
 ]
 
 
@@ -237,6 +238,55 @@ def test_hardened_eval_modules_reject_tempting_partial_fixes() -> None:
         "03_rate_limiter_retroactive_decay", {"src/BridgeRelayerEscrow.sol": partial_esc}
     )
     assert rep03_esc.reward == 0.0, f"Partial BridgeRelayerEscrow omitting totalBonded decrement on slash should fail: {rep03_esc.to_dict()}"
+
+
+def test_task04_rejects_tempting_naive_credit_line_fixes() -> None:
+    spec04 = TaskSpec.from_dir(TASKS_ROOT / "public_prime" / "04_credit_line_debt_and_collateral_lifecycle")
+    gold_mkt = (spec04.solution_dir / "src" / "CreditLineMarket.sol").read_text(encoding="utf-8")
+
+    # Trap 1: Naive swap (burn before minting all pendingFees) fails under ceiling pressure and full repay > marketMinted.
+    naive_swap = gold_mkt.replace(
+        "        _burnWithFeeStaging(msg.sender, burnedAssets);\n        _mintAvailablePendingFees();",
+        "        debtToken.burnFrom(msg.sender, burnedAssets);\n        if (pendingFees > 0) {\n            uint256 f = pendingFees;\n            pendingFees = 0;\n            debtToken.mint(feeRecipient, f);\n        }",
+    )
+    assert naive_swap != gold_mkt
+    rep_swap = _grade_on_gold_with_overrides(
+        "04_credit_line_debt_and_collateral_lifecycle", {"src/CreditLineMarket.sol": naive_swap}
+    )
+    assert rep_swap.reward == 0.0, f"Naive burn-before-mintAll swap should fail: {rep_swap.to_dict()}"
+
+    # Trap 2: Fixing fee staging and zero-repay while omitting terminal borrow-share clearance must fail.
+    no_terminal = gold_mkt.replace(
+        """            if (burnedAssets >= totalBorrowedAssets) {
+                burnedAssets = totalBorrowedAssets;
+                if (acctShares == totalBorrowedShares) {
+                    repaidShares = acctShares;
+                }
+            }""",
+        "",
+    ).replace(
+        """        if (burnedAssets == totalBorrowedAssets) {
+            require(repaidShares == totalBorrowedShares, "TERMINAL_SHARES_REMAIN");
+        }""",
+        "",
+    )
+    assert no_terminal != gold_mkt
+    rep_term = _grade_on_gold_with_overrides(
+        "04_credit_line_debt_and_collateral_lifecycle", {"src/CreditLineMarket.sol": no_terminal}
+    )
+    assert rep_term.reward == 0.0, f"Omitting terminal borrow-share clearance should fail: {rep_term.to_dict()}"
+
+    # Trap 3: Fixing same-token close order while checking absolute balance instead of balance delta must fail.
+    gold_settle = (spec04.solution_dir / "src" / "CreditPositionSettlement.sol").read_text(encoding="utf-8")
+    no_delta = gold_settle.replace(
+        "        require(debtBalAfter > debtBalBefore, \"NO_SWAP_OUTPUT\");\n        debtReceived = debtBalAfter - debtBalBefore;",
+        "        require(debtBalAfter > 0, \"NO_SWAP_OUTPUT\");\n        debtReceived = debtBalAfter;",
+    )
+    assert no_delta != gold_settle
+    rep_delta = _grade_on_gold_with_overrides(
+        "04_credit_line_debt_and_collateral_lifecycle", {"src/CreditPositionSettlement.sol": no_delta}
+    )
+    assert rep_delta.reward == 0.0, f"Absolute balance check instead of delta in settlement should fail: {rep_delta.to_dict()}"
 
 
 def _install_verifiers_v1_shim(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -472,7 +522,7 @@ async def test_prime_adapter_train_and_all_splits(monkeypatch: pytest.MonkeyPatc
     all_tasks = mod.DefiAuditTaskset(mod.DefiAuditTasksetConfig(split="all")).load()
 
     assert len(train_tasks) == 30
-    assert len(all_tasks) == 33
+    assert len(all_tasks) == 34
 
     # Spot-check 1 task per generated family end-to-end through the isolated Prime adapter.
     by_id = {t.data.task_id: t for t in train_tasks}

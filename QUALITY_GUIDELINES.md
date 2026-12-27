@@ -23,13 +23,13 @@ The repository maintains two strictly isolated splits with different calibration
 
 1. **Realistic, multi-contract engineering depth:**
    - Every task must span multiple interacting contracts with real cross-contract state coupling rather than single-function bug fixes.
-   - **Held-out eval (`tasks/public_prime/`):** target **1,400 to 2,500+ LOC across 10 to 16 Solidity contracts/libraries** per task for new frontier-grade additions, with **60% to 80% clean production plumbing** (access control, registries, routers, config, math libraries, read-only lenses, keepers) and **multiple interacting real Critical/High findings** embedded across state machines and cross-contract boundaries.
-   - **Generated RL training (`tasks/train_generated/`):** every generated task spans 7 to 10 interacting contracts/libraries with 2 to 4 stacked real Critical/High bug modules, varied economic parameters (decimals, LTV/bonus/APR, fees, epoch windows), and a unique `(family, bug_subset)` signature.
+   - **Held-out eval (`tasks/public_prime/`):** target **1,400 to 2,500+ LOC across 10 to 16 Solidity contracts/libraries** per task for new frontier-grade additions, with **60% to 80% clean production plumbing** (access control, registries, routers, config, math libraries, read-only lenses, keepers) and **7 to 12 interacting real 2026 audit findings** embedded across state machines and cross-contract boundaries.
+   - **Generated RL training (`tasks/train_generated/`):** every generated task spans 7 to 10 interacting contracts/libraries with 2 to 4 stacked real 2026 bug modules, varied economic parameters (decimals, LTV/bonus/APR, fees, epoch windows), and a unique `(family, bug_subset)` signature.
 
-2. **Real published Critical and High audit findings only:**
-   - Every vulnerability in both handcrafted eval tasks and generator bug modules MUST come from a real published **Critical or High severity** smart contract audit finding, verified before writing code.
-   - Do not pad tasks with Low findings or synthetic bugs. Prioritize recent published findings (including 2026 findings where available) to reduce weight-level memorization risk.
-   - Re-implement everything from scratch in original synthetic Solidity `0.8.24` with zero copied third-party code, zero source protocol names, and zero audit-firm names.
+2. **Real published 2026 audit findings only (Research-First Sourcing Workflow):**
+   - Every vulnerability in every new task, hardening pass, and new generator bug module MUST come from a verified published **2026** smart contract audit report (never invent synthetic bugs or pull generic textbook bugs from memory).
+   - Prioritize **Critical and High** findings, plus genuinely subtle **Medium and Low** findings that test multi-contract lifecycle transitions, shared-namespace collisions, rounding/precision asymmetries, queue/epoch boundaries, or oracle synchronization invariants that frontier models consistently miss.
+   - Always follow a 3-step Research-First Sourcing Workflow before writing Solidity: (1) search and verify specific published 2026 audit reports and their exact root-cause mechanics, (2) design a clean synthetic blueprint mapping those interacting findings with zero source protocol or audit-firm names, and (3) re-implement everything from scratch in original Solidity `0.8.24` with zero copied third-party code.
 
 3. **Real structural diversity and strict train/eval isolation:**
    - Never inflate task counts by trivially renaming variables or cloning a single bug template.
