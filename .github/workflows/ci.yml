@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Install Foundry and pre-cache solc 0.8.24
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: nightly
+
+      - name: Warm up offline solc 0.8.24 cache
+        run: |
+          mkdir -p /tmp/solc-warmup/src
+          printf '[profile.default]\nsrc="src"\nsolc_version="0.8.24"\n' > /tmp/solc-warmup/foundry.toml
+          printf '// SPDX-License-Identifier: MIT\npragma solidity 0.8.24;\ncontract Warm {}\n' > /tmp/solc-warmup/src/Warm.sol
+          (cd /tmp/solc-warmup && forge build)
+          rm -rf /tmp/solc-warmup
+
+      - name: Run full pytest suite against real verifiers v1
+        run: |
+          uv run --python 3.12 --with "verifiers>=0.5.0" --with pytest --with pytest-asyncio pytest -v
+
+      - name: Verify antumbra-prime wheel packaging
+        run: |
+          uv build --wheel --directory adapters/prime_verifiers
+          uv run --python 3.12 python - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          wheels = sorted(Path("adapters/prime_verifiers/dist").glob("antumbra_prime-*.whl"))
+          assert len(wheels) == 1, f"Expected 1 wheel, got {wheels}"
+          with zipfile.ZipFile(wheels[0]) as zf:
+              names = zf.namelist()
+          eval_tasks = [n for n in names if n.startswith("antumbra_prime/bundled_tasks/") and n.endswith("/task.json")]
+          train_tasks = [n for n in names if n.startswith("antumbra_prime/bundled_train_tasks/") and n.endswith("/task.json")]
+          bad = [n for n in names if any(seg in n.split("/") for seg in ("out", "cache", "broadcast", ".git"))]
+          assert len(eval_tasks) == 6, f"Expected 6 eval tasks, got {len(eval_tasks)}"
+          assert len(train_tasks) == 60, f"Expected 60 train tasks, got {len(train_tasks)}"
+          assert bad == [], f"Unexpected build artifacts in wheel: {bad}"
+          print(f"Wheel OK: {wheels[0].name} ({len(eval_tasks)} eval + {len(train_tasks)} train tasks)")
+          PY

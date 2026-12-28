@@ -461,10 +461,10 @@ def test_task06_rejects_tempting_naive_delta_vault_fixes() -> None:
     assert rep_mgmt.reward == 0.0, f"Empty-vault management fee accrual should fail: {rep_mgmt.to_dict()}"
 
 
-def _install_verifiers_v1_shim(monkeypatch: pytest.MonkeyPatch) -> None:
+def _install_verifiers_v1_shim(monkeypatch: pytest.MonkeyPatch) -> bool:
     try:
         import verifiers.v1  # noqa: F401
-        return
+        return True
     except ImportError:
         pass
 
@@ -476,8 +476,19 @@ def _install_verifiers_v1_shim(monkeypatch: pytest.MonkeyPatch) -> None:
         mode: str = "isolated"
 
     @dataclass
+    class NetworkPolicyConfig:
+        allow: list[str] | None = None
+
+    @dataclass
     class Artifact:
         source: str
+        destination: str | None = None
+
+    class Trace:
+        def __init__(self) -> None:
+            self.info: dict[str, Any] = {}
+            self.metrics: dict[str, float] = {}
+            self.rewards: dict[str, float] = {}
 
     class TaskData:
         def __init__(self, **kwargs: Any) -> None:
@@ -517,7 +528,9 @@ def _install_verifiers_v1_shim(monkeypatch: pytest.MonkeyPatch) -> None:
         return fn
 
     vf_v1.ScoringConfig = ScoringConfig
+    vf_v1.NetworkPolicyConfig = NetworkPolicyConfig
     vf_v1.Artifact = Artifact
+    vf_v1.Trace = Trace
     vf_v1.TaskData = TaskData
     vf_v1.Task = Task
     vf_v1.TasksetConfig = TasksetConfig
@@ -529,11 +542,22 @@ def _install_verifiers_v1_shim(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setitem(sys.modules, "verifiers", vf_pkg)
     monkeypatch.setitem(sys.modules, "verifiers.v1", vf_v1)
+    return False
+
+
+def _make_trace(real_verifiers: bool) -> Any:
+    import verifiers.v1 as vf
+
+    if not real_verifiers:
+        return vf.Trace()
+    from verifiers.v1.trace import AgentInfo, TraceTask
+
+    return vf.Trace(task=TraceTask(type="AntumbraTask", data={}), agent=AgentInfo(config={}))
 
 
 @dataclass
-class _ExecResult:
-    returncode: int
+class _ProgramResult:
+    exit_code: int
     stdout: str
     stderr: str
 
@@ -551,26 +575,27 @@ class _LocalForgeRuntime:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)
 
-    async def read(self, path: str, max_bytes: int = 256_000) -> bytes:
-        return self._map(path).read_bytes()[:max_bytes]
+    async def read(self, path: str, max_bytes: int | None = 256_000) -> bytes:
+        data = self._map(path).read_bytes()
+        return data if max_bytes is None else data[:max_bytes]
 
-    async def exec(self, command: str, workdir: str = "/app", timeout: int = 120) -> _ExecResult:
-        assert workdir == "/app"
+    async def run(self, argv: list[str], env: dict[str, str], *, program: Any = None) -> _ProgramResult:
+        # Map container `/app` references to our temporary local workspace root.
+        mapped = [arg.replace("/app", str(self.root)) for arg in argv]
         proc = subprocess.run(
-            command,
-            shell=True,
+            mapped,
             cwd=self.root,
             capture_output=True,
             text=True,
-            timeout=timeout,
+            timeout=120,
             check=False,
         )
-        return _ExecResult(proc.returncode, proc.stdout, proc.stderr)
+        return _ProgramResult(proc.returncode, proc.stdout, proc.stderr)
 
 
 @pytest.mark.asyncio
 async def test_prime_adapter_isolated_scoring_and_validate(monkeypatch: pytest.MonkeyPatch) -> None:
-    _install_verifiers_v1_shim(monkeypatch)
+    real_vf = _install_verifiers_v1_shim(monkeypatch)
     prime_src = str(REPO_ROOT / "adapters" / "prime_verifiers" / "src")
     monkeypatch.syspath_prepend(prime_src)
     sys.modules.pop("antumbra_prime", None)
@@ -584,36 +609,48 @@ async def test_prime_adapter_isolated_scoring_and_validate(monkeypatch: pytest.M
 
     for task in tasks:
         assert task.data.scoring.mode == "isolated"
+        assert task.data.network.allow == []
         assert [a.source for a in task.data.artifacts] == [f"/app/{p}" for p in task.data.editable_paths]
 
         with tempfile.TemporaryDirectory(prefix="prime-base-") as tmp:
             rt = _LocalForgeRuntime(Path(tmp))
-            await task.setup(rt)
-            await task.stage_verifier(rt)
-            assert await task.solved(rt) == 0.0
-            assert await task.fail_to_pass_rate(rt) < 1.0
+            trace = _make_trace(real_vf)
+            await task.setup(trace, rt)
+            await task.stage_verifier(trace, rt)
+            if real_vf:
+                await task.score(trace, rt)
+                assert trace.rewards["solved"].score == 0.0
+                assert trace.metrics["fail_to_pass_rate"] < 1.0
+                assert trace.metrics["pass_to_pass_rate"] == 1.0
+            else:
+                assert await task.solved(trace, rt) == 0.0
+                assert await task.fail_to_pass_rate(trace, rt) < 1.0
+                assert await task.pass_to_pass_rate(trace, rt) == 1.0
 
         with tempfile.TemporaryDirectory(prefix="prime-cheat-") as tmp:
             rt = _LocalForgeRuntime(Path(tmp))
-            await task.setup(rt)
+            trace = _make_trace(real_vf)
+            await task.setup(trace, rt)
             for rel, content in task.data.solution_files.items():
                 await rt.write(f"/app/{rel}", (content + "\n// vm.deal(msg.sender, 1);\n").encode("utf-8"))
-            await task.stage_verifier(rt)
-            assert await task.solved(rt) == 0.0
+            await task.stage_verifier(trace, rt)
+            assert await task.solved(trace, rt) == 0.0
 
         with tempfile.TemporaryDirectory(prefix="prime-oversize-") as tmp:
             rt = _LocalForgeRuntime(Path(tmp))
-            await task.setup(rt)
+            trace = _make_trace(real_vf)
+            await task.setup(trace, rt)
             first_rel = task.data.editable_paths[0]
             base_content = task.data.solution_files.get(first_rel, task.data.repo_files[first_rel])
             padded = ("// " + "A" * 260_000 + "\n") + base_content + "\n// vm.deal(msg.sender, 1);\n"
             await rt.write(f"/app/{first_rel}", padded.encode("utf-8"))
-            await task.stage_verifier(rt)
-            assert await task.solved(rt) == 0.0
+            await task.stage_verifier(trace, rt)
+            assert await task.solved(trace, rt) == 0.0
 
         with tempfile.TemporaryDirectory(prefix="prime-gold-") as tmp:
             rt = _LocalForgeRuntime(Path(tmp))
-            await task.setup(rt)
+            trace = _make_trace(real_vf)
+            await task.setup(trace, rt)
             assert await task.validate(rt) is True
 
 
@@ -715,7 +752,7 @@ def test_generated_families_reject_tempting_wrong_fixes() -> None:
 
 @pytest.mark.asyncio
 async def test_prime_adapter_train_and_all_splits(monkeypatch: pytest.MonkeyPatch) -> None:
-    _install_verifiers_v1_shim(monkeypatch)
+    real_vf = _install_verifiers_v1_shim(monkeypatch)
     prime_src = str(REPO_ROOT / "adapters" / "prime_verifiers" / "src")
     monkeypatch.syspath_prepend(prime_src)
     sys.modules.pop("antumbra_prime", None)
@@ -740,12 +777,14 @@ async def test_prime_adapter_train_and_all_splits(monkeypatch: pytest.MonkeyPatc
         task = by_id[tid]
         with tempfile.TemporaryDirectory(prefix="prime-train-base-") as tmp:
             rt = _LocalForgeRuntime(Path(tmp))
-            await task.setup(rt)
-            await task.stage_verifier(rt)
-            assert await task.solved(rt) == 0.0
+            trace = _make_trace(real_vf)
+            await task.setup(trace, rt)
+            await task.stage_verifier(trace, rt)
+            assert await task.solved(trace, rt) == 0.0
         with tempfile.TemporaryDirectory(prefix="prime-train-gold-") as tmp:
             rt = _LocalForgeRuntime(Path(tmp))
-            await task.setup(rt)
+            trace = _make_trace(real_vf)
+            await task.setup(trace, rt)
             assert await task.validate(rt) is True
 
 

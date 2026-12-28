@@ -7,10 +7,17 @@ name = "antumbra-prime"
 version = "0.1.0"
 description = "Antumbra: contamination-free DeFi smart contract security RL environments for Prime Intellect verifiers v1"
 readme = "README.md"
-requires-python = ">=3.11"
+tags = ["defi", "evm", "solidity", "smart-contract-security", "code-repair", "verifiers"]
+requires-python = ">=3.11,<3.14"
 dependencies = [
     "verifiers>=0.5.0",
 ]
+classifiers = ["License :: OSI Approved :: MIT License"]
+
+[project.urls]
+Homepage = "https://github.com/BadGenius22/antumbra"
+Repository = "https://github.com/BadGenius22/antumbra"
+Issues = "https://github.com/BadGenius22/antumbra/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/antumbra_prime"]
@@ -19,3 +26,6 @@ packages = ["src/antumbra_prime"]
 "../../tasks/public_prime" = "antumbra_prime/bundled_tasks"
 "../../tasks/train_generated" = "antumbra_prime/bundled_train_tasks"
 
+[tool.verifiers.eval]
+num_examples = 6
+rollouts_per_example = 3

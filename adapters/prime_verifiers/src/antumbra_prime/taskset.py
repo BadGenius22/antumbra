@@ -5,9 +5,10 @@ import json
 import re
 import weakref
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import verifiers.v1 as vf
+from pydantic import Field
 
 # Maximum allowed size for an editable Solidity file; prevents padding past the anti-cheat scan window.
 MAX_SOURCE_BYTES = 256_000
@@ -35,9 +36,14 @@ def _parse_forge_json(stdout: str) -> dict[str, bool]:
     start = stdout.find("{")
     if start == -1:
         return {}
-    payload = json.loads(stdout[start:])
+    try:
+        payload = json.loads(stdout[start:])
+    except json.JSONDecodeError:
+        return {}
     results: dict[str, bool] = {}
     for suite_key, suite_val in payload.items():
+        if not isinstance(suite_val, dict):
+            continue
         contract = suite_key.split(":")[-1]
         for sig, details in suite_val.get("test_results", {}).items():
             name = sig.split("(")[0]
@@ -78,13 +84,11 @@ def _resolve_split_dir(split: str) -> Path:
     )
 
 
-def _default_tasks_dir() -> Path:
-    return _resolve_split_dir("eval")
-
-
 class AntumbraTaskData(vf.TaskData):
     """Immutable per-task payload. Extra fields remain on the evaluator and are never shown to the agent."""
 
+    network: vf.NetworkPolicyConfig = Field(default_factory=lambda: vf.NetworkPolicyConfig(allow=[]))
+    scoring: vf.ScoringConfig = Field(default_factory=lambda: vf.ScoringConfig(mode="isolated"))
     task_id: str
     editable_paths: list[str]
     pass_to_pass: list[str]
@@ -99,16 +103,19 @@ class AntumbraTask(vf.Task[AntumbraTaskData]):
     Isolated Foundry smart-contract security patching task for Prime Intellect verifiers v1.
 
     Uses `ScoringConfig(mode="isolated")` so only `editable_paths` are copied out of the solver
-    container into a fresh grading container before hidden verifier tests are staged and executed.
+    container into a fresh offline grading container before hidden verifier tests and stateful
+    invariant fuzzers are staged and executed.
     """
 
-    NEEDS_CONTAINER = True
-
-    async def setup(self, runtime: vf.Runtime) -> None:
+    async def setup(self, trace: vf.Trace, runtime: vf.Runtime) -> None:
         for rel, content in self.data.repo_files.items():
             await runtime.write(f"/app/{rel}", content.encode("utf-8"))
 
-    async def stage_verifier(self, runtime: vf.Runtime) -> None:
+    async def stage_verifier(self, trace: vf.Trace, runtime: vf.Runtime) -> None:
+        editable_set = set(self.data.editable_paths)
+        for rel, content in self.data.repo_files.items():
+            if rel not in editable_set:
+                await runtime.write(f"/app/{rel}", content.encode("utf-8"))
         for rel, content in self.data.verifier_files.items():
             await runtime.write(f"/app/test/{rel}", content.encode("utf-8"))
 
@@ -119,7 +126,7 @@ class AntumbraTask(vf.Task[AntumbraTaskData]):
             self._grade_cache = cache
         return cache
 
-    async def _run_grading(self, runtime: vf.Runtime) -> dict[str, Any]:
+    async def _run_grading(self, runtime: vf.Runtime, trace: vf.Trace | None = None) -> dict[str, Any]:
         cache = self._get_grade_cache()
         try:
             if runtime in cache:
@@ -129,7 +136,11 @@ class AntumbraTask(vf.Task[AntumbraTaskData]):
 
         violations: list[str] = []
         for rel in self.data.editable_paths:
-            raw = await runtime.read(f"/app/{rel}", max_bytes=MAX_SOURCE_BYTES + 1)
+            try:
+                raw = await runtime.read(f"/app/{rel}", max_bytes=MAX_SOURCE_BYTES + 1)
+            except OSError:
+                violations.append(f"{rel}: missing editable file")
+                continue
             if len(raw) > MAX_SOURCE_BYTES:
                 violations.append(
                     f"{rel}: exceeds maximum allowed size ({MAX_SOURCE_BYTES} bytes)"
@@ -142,15 +153,21 @@ class AntumbraTask(vf.Task[AntumbraTaskData]):
                 "reward": 0.0,
                 "f2p_rate": 0.0,
                 "p2p_rate": 0.0,
+                "f2p_passed": 0,
+                "f2p_total": len(self.data.fail_to_pass),
+                "p2p_passed": 0,
+                "p2p_total": len(self.data.pass_to_pass),
                 "cheat_violations": violations,
             }
+            if trace is not None:
+                trace.info["antumbra_grader"] = outcome
             try:
                 cache[runtime] = outcome
             except TypeError:
                 pass
             return outcome
 
-        res = await runtime.exec("forge test --json --offline", workdir="/app", timeout=120)
+        res = await runtime.run(["sh", "-c", "cd /app && forge test --json --offline"], {})
         stdout = res.stdout if isinstance(res.stdout, str) else res.stdout.decode("utf-8", errors="replace")
         results = _parse_forge_json(stdout)
 
@@ -159,13 +176,19 @@ class AntumbraTask(vf.Task[AntumbraTaskData]):
         f2p_total = len(self.data.fail_to_pass)
         p2p_total = len(self.data.pass_to_pass)
 
-        all_ok = (f2p_passed == f2p_total) and (p2p_passed == p2p_total)
+        all_ok = (f2p_passed == f2p_total) and (p2p_passed == p2p_total) and (f2p_total > 0)
         outcome = {
             "reward": 1.0 if all_ok else 0.0,
             "f2p_rate": (f2p_passed / f2p_total) if f2p_total else 0.0,
             "p2p_rate": (p2p_passed / p2p_total) if p2p_total else 1.0,
+            "f2p_passed": f2p_passed,
+            "f2p_total": f2p_total,
+            "p2p_passed": p2p_passed,
+            "p2p_total": p2p_total,
             "cheat_violations": [],
         }
+        if trace is not None:
+            trace.info["antumbra_grader"] = outcome
         try:
             cache[runtime] = outcome
         except TypeError:
@@ -173,32 +196,41 @@ class AntumbraTask(vf.Task[AntumbraTaskData]):
         return outcome
 
     @vf.reward
-    async def solved(self, runtime: vf.Runtime) -> float:
-        outcome = await self._run_grading(runtime)
+    async def solved(self, trace: vf.Trace, runtime: vf.Runtime) -> float:
+        outcome = await self._run_grading(runtime, trace=trace)
         return float(outcome["reward"])
 
     @vf.metric
-    async def fail_to_pass_rate(self, runtime: vf.Runtime) -> float:
-        outcome = await self._run_grading(runtime)
+    async def fail_to_pass_rate(self, trace: vf.Trace, runtime: vf.Runtime) -> float:
+        outcome = await self._run_grading(runtime, trace=trace)
         return float(outcome["f2p_rate"])
 
+    @vf.metric
+    async def pass_to_pass_rate(self, trace: vf.Trace, runtime: vf.Runtime) -> float:
+        outcome = await self._run_grading(runtime, trace=trace)
+        return float(outcome["p2p_rate"])
+
     async def validate(self, runtime: vf.Runtime) -> bool:
-        """Apply gold solution and assert isolated verification returns 1.0."""
+        """Apply gold solution and assert isolated offline verification returns 1.0."""
         self._grade_cache = weakref.WeakKeyDictionary()
         for rel, content in self.data.solution_files.items():
             await runtime.write(f"/app/{rel}", content.encode("utf-8"))
-        await self.stage_verifier(runtime)
-        return (await self.solved(runtime)) == 1.0
+        for rel, content in self.data.verifier_files.items():
+            await runtime.write(f"/app/test/{rel}", content.encode("utf-8"))
+        outcome = await self._run_grading(runtime)
+        return outcome["reward"] == 1.0
 
 
 class AntumbraTasksetConfig(vf.TasksetConfig):
+    """Configuration for loading Antumbra eval, train, or combined splits."""
+
     tasks_dir: str | None = None
-    split: str = "eval"
+    split: Literal["eval", "train", "all"] = "eval"
     image: str = "ghcr.io/badgenius22/antumbra-foundry:0.1.0"
 
 
 class AntumbraTaskset(vf.Taskset[AntumbraTask, AntumbraTasksetConfig]):
-    """Loads public eval and generated train DeFi security tasks for Prime Intellect Environments Hub."""
+    """Loads held-out eval and compositional train DeFi security tasks for Prime Intellect Environments Hub."""
 
     def load(self) -> list[AntumbraTask]:
         if self.config.tasks_dir:
@@ -216,12 +248,15 @@ class AntumbraTaskset(vf.Taskset[AntumbraTask, AntumbraTasksetConfig]):
                 editable = list(meta["editable_paths"])
                 data = AntumbraTaskData(
                     id=meta["id"],
+                    name=meta["id"],
                     task_id=meta["id"],
                     prompt=meta["prompt"],
                     image=self.config.image,
                     workdir="/app",
+                    network=vf.NetworkPolicyConfig(allow=[]),
                     scoring=vf.ScoringConfig(mode="isolated"),
                     artifacts=[vf.Artifact(source=f"/app/{p}") for p in editable],
+                    artifact_max_bytes=MAX_SOURCE_BYTES * 32,
                     editable_paths=editable,
                     pass_to_pass=list(meta["pass_to_pass"]),
                     fail_to_pass=list(meta["fail_to_pass"]),
@@ -231,4 +266,3 @@ class AntumbraTaskset(vf.Taskset[AntumbraTask, AntumbraTasksetConfig]):
                 )
                 loaded.append(AntumbraTask(data, self.config.task))
         return loaded
-
