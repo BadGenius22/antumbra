@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "defi-audit-env"
+name = "antumbra"
 version = "0.1.0"
 description = "Contamination-free DeFi smart contract security RL environments for Prime Intellect verifiers v1"
 readme = "README.md"
@@ -17,8 +17,8 @@ dev = [
 ]
 
 [project.scripts]
-defi-qc = "core.qc_runner:main"
-defi-gen = "generator.cli:main"
+antumbra-qc = "core.qc_runner:main"
+antumbra-gen = "generator.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["core", "generator"]

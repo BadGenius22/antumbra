@@ -1,4 +1,4 @@
-# Agent Guidelines for `defi-audit-env`
+# Agent Guidelines for `antumbra`
 
 This repository hosts contamination-free DeFi smart contract security RL tasks and an isolated Foundry grading harness for **Prime Intellect (`verifiers v1` / Environments Hub)**.
 

@@ -1,22 +1,25 @@
 <p align="center">
-  <img src="docs/assets/hero_banner.png" alt="defi-audit-env hero banner" width="100%" />
+  <img src="docs/assets/hero_banner.png" alt="ANTUMBRA annular eclipse hero banner" width="100%" />
 </p>
 
-<h1 align="center">🛡️ defi-audit-env</h1>
+<h1 align="center">🌑 ANTUMBRA</h1>
 
 <p align="center">
   <strong>Contamination-free, execution-verified DeFi smart contract security RL environments for Prime Intellect (<code>verifiers v1</code> / Environments Hub / <code>prime-rl</code>).</strong>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Prime%20Intellect-verifiers%20v1-10B981?style=for-the-badge" alt="Prime Intellect verifiers v1" />
-  <img src="https://img.shields.io/badge/Solidity-0.8.24-06B6D4?style=for-the-badge" alt="Solidity 0.8.24" />
-  <img src="https://img.shields.io/badge/Tasks-66%20(60%20Train%20%2B%206%20Eval)-0EA5E9?style=for-the-badge" alt="66 Tasks" />
-  <img src="https://img.shields.io/badge/Original%20Code-88%2C896%20LOC-8B5CF6?style=for-the-badge" alt="88,896 LOC" />
-  <img src="https://img.shields.io/badge/Grading-100%25%20Offline%20Foundry-F59E0B?style=for-the-badge" alt="100% Offline Foundry" />
-  <img src="https://img.shields.io/badge/Findings-100%25%202026%20Audits-EC4899?style=for-the-badge" alt="100% 2026 Audits" />
-  <img src="https://img.shields.io/badge/License-MIT-64748B?style=for-the-badge" alt="MIT License" />
+  <img src="https://img.shields.io/badge/Prime%20Intellect-verifiers%20v1-E6BE78?style=for-the-badge&labelColor=0E1017" alt="Prime Intellect verifiers v1" />
+  <img src="https://img.shields.io/badge/Solidity-0.8.24-94A3B8?style=for-the-badge&labelColor=0E1017" alt="Solidity 0.8.24" />
+  <img src="https://img.shields.io/badge/Tasks-66%20(60%20Train%20%2B%206%20Eval)-E6BE78?style=for-the-badge&labelColor=0E1017" alt="66 Tasks" />
+  <img src="https://img.shields.io/badge/Original%20Code-88%2C896%20LOC-94A3B8?style=for-the-badge&labelColor=0E1017" alt="88,896 LOC" />
+  <img src="https://img.shields.io/badge/Grading-100%25%20Offline%20Foundry-E6BE78?style=for-the-badge&labelColor=0E1017" alt="100% Offline Foundry" />
+  <img src="https://img.shields.io/badge/Findings-100%25%202026%20Audits-94A3B8?style=for-the-badge&labelColor=0E1017" alt="100% 2026 Audits" />
+  <img src="https://img.shields.io/badge/License-MIT-64748B?style=for-the-badge&labelColor=0E1017" alt="MIT License" />
 </p>
+
+> *An **antumbra** is the shadow region of an annular eclipse where only a thin ring of light survives at the boundary.*
+> **Antumbra** trains and evaluates agentic security models to surface and patch edge-case vulnerabilities hiding at the boundaries of multi-contract DeFi invariants.
 
 Every task is an original multi-contract Solidity `0.8.24` protocol grounded exclusively in **real published 2026 smart contract audit findings**, graded deterministically offline inside an isolated Foundry container against hidden exploit reproductions and **1,600-call stateful `invariant_*` fuzzers**.
 
@@ -25,7 +28,7 @@ Every task is an original multi-contract Solidity `0.8.24` protocol grounded exc
 ## 📊 Benchmark Depth & Calibration Overview
 
 <p align="center">
-  <img src="docs/assets/benchmark_overview.png" alt="Protocol depth across 60 training tasks and 6 held-out evals, plus blind calibration signal" width="100%" />
+  <img src="docs/assets/benchmark_overview.png" alt="Antumbra protocol depth across 60 training tasks and 6 held-out evals, plus blind calibration signal" width="100%" />
 </p>
 
 | Metric | Value |
@@ -37,15 +40,15 @@ Every task is an original multi-contract Solidity `0.8.24` protocol grounded exc
 | 🤐 **Prompting standard** | **True zero-hint audit scopes** (no per-bug checklists, no inline bug comments) |
 | ⚡ **Execution & grading** | **100% offline** (`forge test --json --offline`, zero `forge-std`, zero `via_ir`) |
 | 🔒 **Anti-reward-hacking** | `ScoringConfig(mode="isolated")`, 6-point offline QC on all 66 tasks, automated naive-fix traps |
-| 📦 **Packaging** | Single self-contained `defi-audit-prime` `verifiers v1` wheel (~2.0 MiB, all 66 tasks bundled) |
+| 📦 **Packaging** | Single self-contained `antumbra-prime` `verifiers v1` wheel (~2.0 MiB, all 66 tasks bundled) |
 
 ---
 
-## 💡 Why This Environment Works for RL
+## 💡 Why Antumbra Works for RL
 
 Most smart contract security benchmarks are poor RL environments: they either recycle pre-2025 historical hacks already memorized in pretraining, shrink protocols into 50-line single-file puzzles, or grade free-text audit reports with noisy LLM judges.
 
-`defi-audit-env` is built from the ground up for verifiable multi-turn agentic RL (`prime-rl`):
+`antumbra` is built from the ground up for verifiable multi-turn agentic RL (`prime-rl`):
 
 - 🧬 **Zero contamination, real 2026 failure modes:** Every vulnerability is reconstructed from scratch from a real published 2026 production audit finding and embedded inside an original 1,215 to 2,217 LOC multi-contract codebase (60% to 80% clean production plumbing) with zero copied third-party code or source identifiers.
 - ✅ **Deterministic code-patching reward (zero LLM judge):** Agents explore the codebase, run local Foundry tests, and patch `src/*.sol`. Reward is strictly binary (`1.0` iff all public functional tests, all hidden exploit tests, and the hidden 1,600-call stateful invariant fuzzer pass with zero anti-cheat violations; `0.0` otherwise), with `fail_to_pass_rate` logged for dense progress tracking.
@@ -101,16 +104,16 @@ flowchart TB
 ## ⚡ Quickstart (`verifiers v1` & Local QC)
 
 ```python
-from defi_audit_prime.taskset import DefiAuditTaskset, DefiAuditTasksetConfig
+from antumbra_prime.taskset import AntumbraTaskset, AntumbraTasksetConfig
 
 # Training split for prime-rl (60 deep compositional tasks across 5 families)
-train_tasks = DefiAuditTaskset(DefiAuditTasksetConfig(split="train")).load()
+train_tasks = AntumbraTaskset(AntumbraTasksetConfig(split="train")).load()
 
 # Held-out frontier eval split (6 handcrafted tasks, 1,431 to 2,217 LOC each)
-eval_tasks = DefiAuditTaskset(DefiAuditTasksetConfig(split="eval")).load()
+eval_tasks = AntumbraTaskset(AntumbraTasksetConfig(split="eval")).load()
 
 # Full combined suite (66 tasks)
-all_tasks = DefiAuditTaskset(DefiAuditTasksetConfig(split="all")).load()
+all_tasks = AntumbraTaskset(AntumbraTasksetConfig(split="all")).load()
 ```
 
 ```bash
@@ -172,7 +175,7 @@ Strictly isolated from `generator/` architectures and bug modules. Each task sta
 ## 📂 Repository Layout
 
 ```text
-defi-audit-env/
+antumbra/
 ├── core/                      # TaskSpec, anti-cheat scanner, isolated Foundry grader, 6-point QC runner
 ├── generator/
 │   ├── spec.py                # Shared Solidity mocks, bundle spec, task writer, LOC metrics
@@ -182,9 +185,9 @@ defi-audit-env/
 ├── tasks/
 │   ├── public_prime/          # 6 held-out frontier eval tasks (bundled in wheel)
 │   └── train_generated/       # 60 QC-verified Generator v2 RL training tasks (bundled in wheel)
-├── adapters/prime_verifiers/  # Self-contained Prime Intellect verifiers v1 package (defi-audit-prime)
+├── adapters/prime_verifiers/  # Self-contained Prime Intellect verifiers v1 package (antumbra-prime)
 ├── docker/Dockerfile.foundry  # Offline Foundry + pre-cached solc 0.8.24 base image
-├── docs/assets/               # Hero banner and live-generated benchmark visualization charts
+├── docs/assets/               # Antumbra eclipse hero banner and live-generated benchmark charts
 ├── tests/                     # Anti-cheat, 6-point QC, tempting-wrong-fix traps, Prime adapter tests
 └── QUALITY_GUIDELINES.md      # Frontier design rules, 4-point hardness checklist, residency targets
 ```
@@ -195,8 +198,8 @@ defi-audit-env/
 
 ```bash
 # 1. Build and push the offline Foundry base image
-docker build -f docker/Dockerfile.foundry -t ghcr.io/badgenius22/defi-audit-foundry:0.1.0 .
-docker push ghcr.io/badgenius22/defi-audit-foundry:0.1.0
+docker build -f docker/Dockerfile.foundry -t ghcr.io/badgenius22/antumbra-foundry:0.1.0 .
+docker push ghcr.io/badgenius22/antumbra-foundry:0.1.0
 
 # 2. Build the self-contained wheel (bundles all 66 tasks via importlib.resources)
 cd adapters/prime_verifiers

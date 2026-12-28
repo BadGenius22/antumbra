@@ -1,6 +1,6 @@
-# Task Quality Guidelines for `defi-audit-env`
+# Task Quality Guidelines for `antumbra`
 
-This document defines the task quality, hardness, fairness, and calibration standards used to build and verify every task in `defi-audit-env` for **Prime Intellect (`verifiers v1` / Environments Hub / `prime-rl`)**.
+This document defines the task quality, hardness, fairness, and calibration standards used to build and verify every task in `antumbra` for **Prime Intellect (`verifiers v1` / Environments Hub / `prime-rl`)**.
 
 All rules here strictly follow [AGENTS.md](AGENTS.md): zero third-party copied code, zero source protocol or audit-firm names, zero references to external platforms, zero `via_ir = true`, and zero em-dashes.
 
@@ -52,7 +52,7 @@ The repository maintains two strictly isolated splits with different calibration
 
 6. **Self-contained, offline, multi-arch execution:**
    - Zero external git dependencies (no `forge-std`), zero live network calls or credentials, and zero `via_ir = true`.
-   - Compiles and grades deterministically offline using `forge test --json --offline` with Solidity `0.8.24` inside `ghcr.io/badgenius22/defi-audit-foundry:0.1.0` (x86 and ARM Linux compatible).
+   - Compiles and grades deterministically offline using `forge test --json --offline` with Solidity `0.8.24` inside `ghcr.io/badgenius22/antumbra-foundry:0.1.0` (x86 and ARM Linux compatible).
 
 ## 3. Required Artifacts per Task
 

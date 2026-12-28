@@ -67,7 +67,7 @@ def _resolve_split_dir(split: str) -> Path:
     else:
         raise ValueError(f"Unknown split `{split}`")
 
-    bundled = Path(str(importlib.resources.files("defi_audit_prime").joinpath(bundled_name)))
+    bundled = Path(str(importlib.resources.files("antumbra_prime").joinpath(bundled_name)))
     if bundled.is_dir() and any(bundled.glob("*/task.json")):
         return bundled
     repo_fallback = Path(__file__).resolve().parents[4] / "tasks" / repo_suite
@@ -82,7 +82,7 @@ def _default_tasks_dir() -> Path:
     return _resolve_split_dir("eval")
 
 
-class DefiAuditTaskData(vf.TaskData):
+class AntumbraTaskData(vf.TaskData):
     """Immutable per-task payload. Extra fields remain on the evaluator and are never shown to the agent."""
 
     task_id: str
@@ -94,7 +94,7 @@ class DefiAuditTaskData(vf.TaskData):
     solution_files: dict[str, str]
 
 
-class DefiAuditTask(vf.Task[DefiAuditTaskData]):
+class AntumbraTask(vf.Task[AntumbraTaskData]):
     """
     Isolated Foundry smart-contract security patching task for Prime Intellect verifiers v1.
 
@@ -191,16 +191,16 @@ class DefiAuditTask(vf.Task[DefiAuditTaskData]):
         return (await self.solved(runtime)) == 1.0
 
 
-class DefiAuditTasksetConfig(vf.TasksetConfig):
+class AntumbraTasksetConfig(vf.TasksetConfig):
     tasks_dir: str | None = None
     split: str = "eval"
-    image: str = "ghcr.io/badgenius22/defi-audit-foundry:0.1.0"
+    image: str = "ghcr.io/badgenius22/antumbra-foundry:0.1.0"
 
 
-class DefiAuditTaskset(vf.Taskset[DefiAuditTask, DefiAuditTasksetConfig]):
+class AntumbraTaskset(vf.Taskset[AntumbraTask, AntumbraTasksetConfig]):
     """Loads public eval and generated train DeFi security tasks for Prime Intellect Environments Hub."""
 
-    def load(self) -> list[DefiAuditTask]:
+    def load(self) -> list[AntumbraTask]:
         if self.config.tasks_dir:
             roots = [Path(self.config.tasks_dir)]
         elif self.config.split == "all":
@@ -208,13 +208,13 @@ class DefiAuditTaskset(vf.Taskset[DefiAuditTask, DefiAuditTasksetConfig]):
         else:
             roots = [_resolve_split_dir(self.config.split)]
 
-        loaded: list[DefiAuditTask] = []
+        loaded: list[AntumbraTask] = []
         for tasks_root in roots:
             for task_json in sorted(tasks_root.glob("*/task.json")):
                 tdir = task_json.parent
                 meta = json.loads(task_json.read_text(encoding="utf-8"))
                 editable = list(meta["editable_paths"])
-                data = DefiAuditTaskData(
+                data = AntumbraTaskData(
                     id=meta["id"],
                     task_id=meta["id"],
                     prompt=meta["prompt"],
@@ -229,6 +229,6 @@ class DefiAuditTaskset(vf.Taskset[DefiAuditTask, DefiAuditTasksetConfig]):
                     verifier_files=_collect_dir_files(tdir / "verifier"),
                     solution_files=_collect_dir_files(tdir / "solution"),
                 )
-                loaded.append(DefiAuditTask(data, self.config.task))
+                loaded.append(AntumbraTask(data, self.config.task))
         return loaded
 
