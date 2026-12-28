@@ -1,0 +1,38 @@
+{
+  "id": "05_tranche_cdo_nav_and_yield_accounting",
+  "suite": "public_prime",
+  "title": "Structured Tranche CDO NAV Waterfall, Multi-Sleeve Yield Accounting, Fee Settlement, and Async Epoch Queue",
+  "difficulty": "frontier",
+  "category": "defi_tranche_cdo_accounting",
+  "editable_paths": [
+    "src/TrancheMathLib.sol",
+    "src/TrancheAccessControl.sol",
+    "src/TrancheTimelockController.sol",
+    "src/TrancheComplianceRegistry.sol",
+    "src/YieldSleeveAllocator.sol",
+    "src/SeniorTrancheVault.sol",
+    "src/JuniorTrancheVault.sol",
+    "src/TrancheFeeCollector.sol",
+    "src/TrancheAccountant.sol",
+    "src/TrancheKernel.sol",
+    "src/TrancheRedemptionRouter.sol",
+    "src/TrancheLens.sol"
+  ],
+  "pass_to_pass": [
+    "TrancheProtocolTest::test_depositYieldWaterfallAndRedeemLifecycle",
+    "TrancheProtocolTest::test_juniorAbsorbsSeniorLossAndRecoversInFixedTerm",
+    "TrancheProtocolTest::test_asyncEpochRouterQueuesAndSettlesDepositsAndRedemptions"
+  ],
+  "fail_to_pass": [
+    "TrancheSecurityTest::test_severeWriteDownRecoveryRestoresSeniorBeforeJunior",
+    "TrancheSecurityTest::test_seniorImpermanentLossCannotBeDilutedByDepositRedeemCycle",
+    "TrancheSecurityTest::test_seniorDepositEnforcesLltvAndSelfLiquidationBonusCapsAtCure",
+    "TrancheSecurityTest::test_protocolFeesSurviveZeroNavSyncAndAccumulateDustTicks",
+    "TrancheSecurityTest::test_juniorRedemptionWorksWhenJuniorRawNavZeroWithSelfIL",
+    "TrancheSecurityTest::test_multiSleeveNavReflectsUnderwaterDebtWithoutPhantomFees",
+    "TrancheSecurityTest::test_asyncRouterEnforcesComplianceAndClearsZeroValueSeniorDustHead",
+    "TrancheSecurityTest::test_riskParameterUpdatesEnforceLiveStateAndProtectActiveFixedTerm",
+    "TrancheInvariantTest::invariant_trancheConservationAndAccounting"
+  ],
+  "prompt": "Perform a pre-launch security audit of the multi-contract Senior/Junior structured tranche CDO, multi-sleeve yield allocator, protocol fee settlement, and asynchronous epoch queue protocol in `src/`.\n\nProtocol overview:\n- `YieldSleeveAllocator` custodies idle tranche liquidity and allocates assets across leveraged Senior and Junior `StrategySleeveMock` venues, reporting net pool raw NAVs (`poolRawNav`) and fulfilling redemptions.\n- `TrancheAccountant` maintains the two-tranche NAV and impermanent loss waterfall (`seniorEffectiveNav + juniorEffectiveNav == lastSeniorRawNav + lastJuniorRawNav`), enforcing Senior loss priority (Junior absorbs Senior losses first and enters `FIXED_TERM` recovery), strict recovery priority (Senior impermanent loss first, then Junior coverage loss, then Junior self-loss, then yield split), coverage utilization, LLTV bounds, self-liquidation bonuses when LLTV is breached, and risk parameter governance.\n- `TrancheFeeCollector` accumulates Senior and Junior performance fees and calculates dilutive fee shares minted to `feeRecipient` during accounting syncs.\n- `TrancheKernel`, `SeniorTrancheVault`, and `JuniorTrancheVault` coordinate synchronized deposits, redemptions, share minting/burning, and compliance checks against `TrancheComplianceRegistry`.\n- `TrancheRedemptionRouter` provides asynchronous epoch-queued deposits and redemptions with Senior-before-Junior exit priority, cancellation, and compliance enforcement.\n- `TrancheAccessControl`, `TrancheTimelockController`, `TrancheMathLib`, and `TrancheLens` provide governance roles, timelock execution, WAD math helpers, and read-only telemetry.\n\nAudit the entire codebase in `src/` and fix every security, NAV accounting, impermanent loss waterfall, risk-limit, fee-settlement, compliance, governance, and epoch-queue vulnerability across all contracts. Preserve all existing constructor and external signatures and verify all tests in `test/TrancheProtocol.t.sol` pass with `forge test`."
+}

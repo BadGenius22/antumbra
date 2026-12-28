@@ -25,6 +25,7 @@ EXPECTED_TASK_IDS = [
     "02_per_collateral_oracle_staleness",
     "03_rate_limiter_retroactive_decay",
     "04_credit_line_debt_and_collateral_lifecycle",
+    "05_tranche_cdo_nav_and_yield_accounting",
 ]
 
 
@@ -289,6 +290,101 @@ def test_task04_rejects_tempting_naive_credit_line_fixes() -> None:
     assert rep_delta.reward == 0.0, f"Absolute balance check instead of delta in settlement should fail: {rep_delta.to_dict()}"
 
 
+def test_task05_rejects_tempting_naive_tranche_fixes() -> None:
+    spec05 = TaskSpec.from_dir(TASKS_ROOT / "public_prime" / "05_tranche_cdo_nav_and_yield_accounting")
+    gold_acct = (spec05.solution_dir / "src" / "TrancheAccountant.sol").read_text(encoding="utf-8")
+
+    # Trap 1: Checking only pre-op LLTV on Senior deposit while omitting post-op LLTV check must fail.
+    no_post_lltv = gold_acct.replace(
+        '        require(util <= WAD, "COVERAGE_EXCEEDED");\n        require(currentLtvWad() < lltvWad, "LLTV_BREACHED");',
+        '        require(util <= WAD, "COVERAGE_EXCEEDED");',
+    )
+    assert no_post_lltv != gold_acct
+    rep_lltv = _grade_on_gold_with_overrides(
+        "05_tranche_cdo_nav_and_yield_accounting", {"src/TrancheAccountant.sol": no_post_lltv}
+    )
+    assert rep_lltv.reward == 0.0, f"Pre-op-only LLTV check on ST deposit should fail: {rep_lltv.to_dict()}"
+
+    # Trap 2: Fixing deposit LLTV while leaving self-liquidation bonus uncapped above cure amount must fail.
+    uncapped_bonus = gold_acct.replace(
+        """        uint256 cureEligible = TrancheMathLib.computeCureEligibleSeniorNav(
+            seniorEffectiveNav,
+            juniorEffectiveNav,
+            lltvWad,
+            selfLiqBonusWad
+        );
+        uint256 eligibleNav = TrancheMathLib.min(stNavWithdrawn, cureEligible);
+        uint256 rawBonus = (eligibleNav * selfLiqBonusWad) / WAD;""",
+        "        uint256 rawBonus = (stNavWithdrawn * selfLiqBonusWad) / WAD;",
+    )
+    assert uncapped_bonus != gold_acct
+    rep_bonus = _grade_on_gold_with_overrides(
+        "05_tranche_cdo_nav_and_yield_accounting", {"src/TrancheAccountant.sol": uncapped_bonus}
+    )
+    assert rep_bonus.reward == 0.0, f"Uncapped self-liquidation bonus should fail: {rep_bonus.to_dict()}"
+
+    # Trap 3: Fixing zero-NAV underflow in TrancheFeeCollector while still zeroing dust fees must fail.
+    gold_fee = (spec05.solution_dir / "src" / "TrancheFeeCollector.sol").read_text(encoding="utf-8")
+    drop_dust = gold_fee.replace(
+        """        if (juniorFeeAccrued > 0 && jtSupply > 0 && jtEffectiveNav > juniorFeeAccrued) {
+            uint256 jtFee = juniorFeeAccrued;
+            uint256 shares = (jtFee * jtSupply) / (jtEffectiveNav - jtFee);
+            if (shares > 0) {
+                juniorFeeAccrued = 0;
+                jtFeeShares = shares;
+                totalJuniorFeeSharesMinted += shares;
+            }
+        }""",
+        """        if (juniorFeeAccrued > 0 && jtSupply > 0 && jtEffectiveNav > juniorFeeAccrued) {
+            uint256 jtFee = juniorFeeAccrued;
+            juniorFeeAccrued = 0;
+            jtFeeShares = (jtFee * jtSupply) / (jtEffectiveNav - jtFee);
+            totalJuniorFeeSharesMinted += jtFeeShares;
+        }""",
+    )
+    assert drop_dust != gold_fee
+    rep_dust = _grade_on_gold_with_overrides(
+        "05_tranche_cdo_nav_and_yield_accounting", {"src/TrancheFeeCollector.sol": drop_dust}
+    )
+    assert rep_dust.reward == 0.0, f"Zeroing dust fee accruals when shares==0 should fail: {rep_dust.to_dict()}"
+
+    # Trap 4: Fixing router compliance freeze while leaving zero-value Senior dust head deferring Junior exit must fail.
+    gold_rtr = (spec05.solution_dir / "src" / "TrancheRedemptionRouter.sol").read_text(encoding="utf-8")
+    stale_dust_head = gold_rtr.replace(
+        "        while (seniorRedeemHead < seniorRedeemQueue.length && steps < budget) {",
+        "        bool fundedAny = false;\n        while (seniorRedeemHead < seniorRedeemQueue.length && steps < budget) {",
+    ).replace(
+        """            if (quoteNav == 0) {
+                req.status = RequestStatus.REFUNDED;
+                seniorRedeemHead += 1;
+                require(seniorVault.transfer(req.owner, req.shares), "TRANSFER_FAIL");
+                emit RedemptionRefunded(id, req.owner, true, req.shares);
+                steps += 1;
+                continue;
+            }""",
+        """            if (quoteNav == 0) {
+                if (fundedAny) {
+                    seniorBacklog = true;
+                    break;
+                }
+                req.status = RequestStatus.REFUNDED;
+                seniorRedeemHead += 1;
+                require(seniorVault.transfer(req.owner, req.shares), "TRANSFER_FAIL");
+                emit RedemptionRefunded(id, req.owner, true, req.shares);
+                steps += 1;
+                continue;
+            }""",
+    ).replace(
+        "                req.status = RequestStatus.SETTLED;\n                seniorRedeemHead += 1;\n                steps += 1;\n                emit RedemptionSettled(id, req.receiver, true, req.shares, outAssets);",
+        "                req.status = RequestStatus.SETTLED;\n                seniorRedeemHead += 1;\n                fundedAny = true;\n                steps += 1;\n                emit RedemptionSettled(id, req.receiver, true, req.shares, outAssets);",
+    )
+    assert stale_dust_head != gold_rtr
+    rep_rtr = _grade_on_gold_with_overrides(
+        "05_tranche_cdo_nav_and_yield_accounting", {"src/TrancheRedemptionRouter.sol": stale_dust_head}
+    )
+    assert rep_rtr.reward == 0.0, f"Zero-value Senior dust head backlog should fail: {rep_rtr.to_dict()}"
+
+
 def _install_verifiers_v1_shim(monkeypatch: pytest.MonkeyPatch) -> None:
     try:
         import verifiers.v1  # noqa: F401
@@ -522,7 +618,7 @@ async def test_prime_adapter_train_and_all_splits(monkeypatch: pytest.MonkeyPatc
     all_tasks = mod.DefiAuditTaskset(mod.DefiAuditTasksetConfig(split="all")).load()
 
     assert len(train_tasks) == 30
-    assert len(all_tasks) == 34
+    assert len(all_tasks) == 35
 
     # Spot-check 1 task per generated family end-to-end through the isolated Prime adapter.
     by_id = {t.data.task_id: t for t in train_tasks}
