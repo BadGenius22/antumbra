@@ -26,6 +26,7 @@ EXPECTED_TASK_IDS = [
     "03_rate_limiter_retroactive_decay",
     "04_credit_line_debt_and_collateral_lifecycle",
     "05_tranche_cdo_nav_and_yield_accounting",
+    "06_delta_neutral_escrow_and_rebalancer_vault",
 ]
 
 
@@ -385,6 +386,81 @@ def test_task05_rejects_tempting_naive_tranche_fixes() -> None:
     assert rep_rtr.reward == 0.0, f"Zero-value Senior dust head backlog should fail: {rep_rtr.to_dict()}"
 
 
+def test_task06_rejects_tempting_naive_delta_vault_fixes() -> None:
+    spec06 = TaskSpec.from_dir(TASKS_ROOT / "public_prime" / "06_delta_neutral_escrow_and_rebalancer_vault")
+    gold_vault = (spec06.solution_dir / "src" / "DeltaNeutralVault.sol").read_text(encoding="utf-8")
+
+    # Trap 1: Fixing transfer forfeiture while leaving silent try/catch without gas guard must fail EIP-150 starvation test.
+    no_gas_guard = gold_vault.replace(
+        '        require(gasleft() >= MIN_FORFEIT_GAS, "INSUFFICIENT_GAS_FOR_FORFEIT");\n        escrowVault.forfeitOnExit(account, sharesReduced, preBalance);',
+        "        try escrowVault.forfeitOnExit(account, sharesReduced, preBalance) {} catch {}",
+    )
+    assert no_gas_guard != gold_vault
+    rep_gas = _grade_on_gold_with_overrides(
+        "06_delta_neutral_escrow_and_rebalancer_vault", {"src/DeltaNeutralVault.sol": no_gas_guard}
+    )
+    assert rep_gas.reward == 0.0, f"Silent try/catch without gas guard should fail: {rep_gas.to_dict()}"
+
+    # Trap 2: Fixing rebalancer withdrawal isolation while leaving getBookBalance() (including lostAssets) must fail.
+    gold_reb = (spec06.solution_dir / "src" / "MultiProviderRebalancer.sol").read_text(encoding="utf-8")
+    book_val = gold_reb.replace(
+        "getRecoverableBalance(address(this))",
+        "getBookBalance(address(this))",
+    )
+    assert book_val != gold_reb
+    rep_book = _grade_on_gold_with_overrides(
+        "06_delta_neutral_escrow_and_rebalancer_vault", {"src/MultiProviderRebalancer.sol": book_val}
+    )
+    assert rep_book.reward == 0.0, f"Book valuation including persistent lostAssets should fail: {rep_book.to_dict()}"
+
+    # Trap 3: Fixing treasury Red Halt check while leaving downward-only strategist reserve update check must fail.
+    one_sided_cap = gold_vault.replace(
+        '        require(VaultMathLib.withinChangeBps(old, newAmount, maxReserveChangeBps), "CHANGE_TOO_LARGE");',
+        '        if (old > 0 && newAmount < old) {\n            require((old - newAmount) * BPS <= old * maxReserveChangeBps, "DROP_TOO_LARGE");\n        }',
+    )
+    assert one_sided_cap != gold_vault
+    rep_spike = _grade_on_gold_with_overrides(
+        "06_delta_neutral_escrow_and_rebalancer_vault", {"src/DeltaNeutralVault.sol": one_sided_cap}
+    )
+    assert rep_spike.reward == 0.0, f"Downward-only strategist update cap should fail: {rep_spike.to_dict()}"
+
+    # Trap 4: Fixing HWM preservation while leaving empty-vault management fees accruing before first deposit must fail.
+    gold_fc = (spec06.solution_dir / "src" / "VaultFeeController.sol").read_text(encoding="utf-8")
+    no_empty_guard = gold_fc.replace(
+        """        if (totalSupply == 0 || totalAssets == 0) {
+            lastManagementFeeTimestamp = block.timestamp;
+            return (0, 0);
+        }""",
+        "",
+    )
+    post_mint_fee = gold_vault.replace(
+        """        _crystallizeFeesInternal();
+
+        uint256 preAssets = totalAssets();
+        shares = VaultMathLib.convertToSharesDown(assets, preAssets, totalSupply);
+        require(shares > 0, "ZERO_SHARES");
+
+        require(asset.transferFrom(msg.sender, address(this), assets), "TRANSFER_FAIL");
+        trackedOnChainAssets += assets;
+        _mint(receiver, shares);""",
+        """        uint256 preAssets = totalAssets();
+        shares = VaultMathLib.convertToSharesDown(assets, preAssets, totalSupply);
+        require(shares > 0, "ZERO_SHARES");
+
+        require(asset.transferFrom(msg.sender, address(this), assets), "TRANSFER_FAIL");
+        trackedOnChainAssets += assets;
+        _mint(receiver, shares);
+
+        _crystallizeFeesInternal();""",
+    )
+    assert no_empty_guard != gold_fc and post_mint_fee != gold_vault
+    rep_mgmt = _grade_on_gold_with_overrides(
+        "06_delta_neutral_escrow_and_rebalancer_vault",
+        {"src/VaultFeeController.sol": no_empty_guard, "src/DeltaNeutralVault.sol": post_mint_fee},
+    )
+    assert rep_mgmt.reward == 0.0, f"Empty-vault management fee accrual should fail: {rep_mgmt.to_dict()}"
+
+
 def _install_verifiers_v1_shim(monkeypatch: pytest.MonkeyPatch) -> None:
     try:
         import verifiers.v1  # noqa: F401
@@ -618,7 +694,7 @@ async def test_prime_adapter_train_and_all_splits(monkeypatch: pytest.MonkeyPatc
     all_tasks = mod.DefiAuditTaskset(mod.DefiAuditTasksetConfig(split="all")).load()
 
     assert len(train_tasks) == 30
-    assert len(all_tasks) == 35
+    assert len(all_tasks) == 36
 
     # Spot-check 1 task per generated family end-to-end through the isolated Prime adapter.
     by_id = {t.data.task_id: t for t in train_tasks}

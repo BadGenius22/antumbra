@@ -1,0 +1,35 @@
+{
+  "id": "06_delta_neutral_escrow_and_rebalancer_vault",
+  "suite": "public_prime",
+  "title": "Delta-Neutral Reserve Vault, Escrowed Reward Forfeiture, Multi-Provider Rebalancer, and Portfolio-Margin Accounting",
+  "difficulty": "frontier",
+  "category": "defi_delta_neutral_vault_and_rebalancer",
+  "editable_paths": [
+    "src/VaultMathLib.sol",
+    "src/VaultAccessControl.sol",
+    "src/VaultTimelockAdmin.sol",
+    "src/EscrowedRewardVault.sol",
+    "src/PortfolioMarginAccountant.sol",
+    "src/MultiProviderRebalancer.sol",
+    "src/VaultFeeController.sol",
+    "src/DeltaNeutralVault.sol",
+    "src/VaultTelemetryLens.sol"
+  ],
+  "pass_to_pass": [
+    "DeltaVaultProtocolTest::test_depositDeployRebalanceAndRedeemLifecycle",
+    "DeltaVaultProtocolTest::test_escrowedRewardVestingClaimAndDirectExitForfeiture",
+    "DeltaVaultProtocolTest::test_portfolioMarginSurplusYieldDistributionAndCrCircuitBreaker"
+  ],
+  "fail_to_pass": [
+    "DeltaVaultSecurityTest::test_shareTransferCannotBypassEscrowedRewardForfeiture",
+    "DeltaVaultSecurityTest::test_gasStarvationCannotBypassEscrowForfeitureHook",
+    "DeltaVaultSecurityTest::test_verificationNodeOutageFallbackPreservesOffChainReserveBuckets",
+    "DeltaVaultSecurityTest::test_treasuryCaptureChecksRedHaltAndStrategistUpdatesEnforceSymmetricBounds",
+    "DeltaVaultSecurityTest::test_portfolioMarginBorrowLiabilitiesReduceBackingAndBlockPhantomYield",
+    "DeltaVaultSecurityTest::test_rebalancerWithdrawalUsesWithdrawableLiquidityAndIsolatesProviderFailures",
+    "DeltaVaultSecurityTest::test_rebalancerValuationExcludesPersistentLostAssetsBadDebt",
+    "DeltaVaultSecurityTest::test_feeControllerPreservesHwmOnReplacementAndSkipsEmptyVaultManagementFees",
+    "DeltaVaultInvariantTest::invariant_deltaVaultSolvencyEscrowAndRebalancerIntegrity"
+  ],
+  "prompt": "Perform a pre-launch security audit of the multi-contract delta-neutral reserve vault, escrowed reward vesting and forfeiture module, multi-provider lending rebalancer, portfolio-margin accountant, and fee controller in `src/`.\n\nProtocol overview:\n- `DeltaNeutralVault` issues ERC-20 LP shares backed by on-chain idle assets, off-chain/hedging/L1 reserve buckets, external `MultiProviderRebalancer` lending positions, and `PortfolioMarginAccountant` hedging equity, with optional external attestation via `ReserveVerificationNodeMock` and an automatic collateral-ratio Red Halt circuit breaker (`CRITICAL_CR_BPS = 9,900`, `SAFE_CR_BPS = 10,100`).\n- `EscrowedRewardVault` vests protocol reward grants over time and forfeits unvested rewards proportionally whenever an LP reduces their vault share position.\n- `PortfolioMarginAccountant` aggregates registered `PortfolioMarginVenueMock` accounts (`suppliedAssets`, `borrowedDebt`) and computes `distributableSurplus()` gating `settleAndDistributeYield()`.\n- `MultiProviderRebalancer` allocates capital across ordered `YieldProviderMock` lending vaults (which may have borrowed utilization constraints, temporary withdrawal reverts, or persistent `lostAssets` bad debt) and sources liquidity for vault redemptions.\n- `VaultFeeController` crystallizes annual management fees and high-water-mark performance fee shares, and can be replaced by governance via `DeltaNeutralVault.setFeeController()`.\n- `VaultAccessControl`, `VaultTimelockAdmin`, `VaultMathLib`, and `VaultTelemetryLens` provide role management, timelocked governance, fixed-point math helpers, and read-only telemetry.\n\nAudit the entire codebase in `src/` and fix every security, forfeiture-enforcement, gas-forwarding, reserve-valuation, solvency circuit-breaker, portfolio-margin accounting, multi-provider withdrawal, and fee-controller vulnerability across all contracts. Preserve all existing constructor and external signatures and verify all tests in `test/DeltaVaultProtocol.t.sol` pass with `forge test`."
+}
