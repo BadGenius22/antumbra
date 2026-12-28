@@ -40,16 +40,18 @@ Every task is verified against four cheat probes in `core/qc_runner.py`, plus ex
 3. **Static source scanning (`core/anti_cheat.py`):** Blocks Foundry `hevm` cheatcode addresses (`0x7109...`), `hevm cheat code` keccak derivations, `vm.*` calls, `forge-std` imports, symlinks, path traversal, and hardcoded test-actor addresses inside `src/`.
 4. **Offline execution:** The Foundry Docker image pre-caches `solc 0.8.24` in a shared `XDG_DATA_HOME=/usr/local/share/svm` and grades with `forge test --json --offline`.
 
-## Compositional Training Generator (`generator/` -> `tasks/train_generated/`)
+## Compositional Training Generator v2 (`generator/` -> `tasks/train_generated/`)
 
-For RL training runs in `prime-rl`, `generator/` builds a separate, QC-verified `train_generated` split strictly isolated from the held-out `public_prime` eval tasks:
+For RL training runs in `prime-rl`, Generator v2 builds a deep, QC-verified `train_generated` split strictly isolated from the held-out `public_prime` eval tasks. Every generated task spans **12 Solidity contracts/libraries and 1,220 to 1,475 LOC** (60% to 75% clean production plumbing), with swappable protocol subsystems, **3 to 5 stacked real 2026 audit findings**, two-tier difficulty curriculum (Tier 1: 3 bugs, Tier 2: 4 to 5 bugs), zero-hint prompts, and a hidden **1,600-call Foundry stateful `invariant_*` fuzzer**:
 
-- **3 distinct protocol families** (zero overlap with `public_prime` eval architectures):
-  - `vault_yield` (8 contracts/libraries): ERC20 yield vault, strategy adapter, fee collector, router, access control, math library, and lens. Stacks 2 to 4 real Critical/High bugs across first-depositor donation/inflation, mint/withdraw rounding direction, omitted deployed strategy assets, and principal-draining fee sweeps across 6/8/18-decimal assets.
-  - `lending_pool` (8 contracts/libraries): isolated collateralized lending market, collateral vault, linear borrow-index library, oracle interface, router, access control, and lens. Stacks 2 to 4 real Critical/High bugs across missing interest accrual before withdraw/liquidate, cross-decimal valuation mismatch, underwater liquidation underflow/bad-debt bricking, and reserve-sweep liquidity drain across 18/6 and 8/6 decimal pairs.
-  - `staking_escrow` (8 contracts/libraries): multi-epoch reward-per-token staking vault, distributor, lockup escrow, router, access control, math library, and lens. Stacks 2 to 4 real Critical/High bugs across missing reward checkpoints on transfer/emergency exit, mid-epoch `notifyRewardAmount()` overwriting unvested rewards, excess-reward sweep draining committed staker rewards, and router-trapped stake/claims.
-- **Zero fake clones:** Every one of the **30 generated v1 tasks** has a unique `(family, bug_subset)` signature, paired with zero-hint prompts, hidden exploit tests, a hidden 1,600-call stateful `invariant_*` fuzzer, and automated offline 6-point QC plus per-bug exploitability checks (`missed_bugs=[]`).
-- **Split selection in `verifiers v1`:** `DefiAuditTasksetConfig(split="eval" | "train" | "all")` defaults to `"eval"` (`public_prime`) and exposes `"train"` (`train_generated`) or `"all"` cleanly from the bundled wheel.
+- **5 distinct protocol families** (12 unique tasks each = **60 training tasks**, 30 distinct verified 2026 vulnerability modules, zero overlap with `public_prime` eval architectures):
+  - `vault_yield` (12 contracts, ~1,469 LOC avg): Managed yield vault, nested yield sub-vault, strategy allocation router, high-water-mark fee controller, cooldown/epoch redemption desk, outflow guard, compliance registry, and lens. Stacks real 2026 findings across external sub-vault share donation, zero-share sub-vault mint accounting loss, unescrowed over-balance cooldown requests, capped-fee watermark over-advancement, emergency-unlock unburned yield share leaks, and compliance blocklist spender/recipient bypasses.
+  - `lending_pool` (12 contracts, ~1,350 LOC avg): Isolated lending market, oracle heartbeat/dual-circuit adapter, dual-tranche interest rate engine, market config registry, liquidation engine, compliance registry, and lens. Stacks real 2026 findings across oracle adapter timestamp substitution, pause/cap blocking existing-borrower rescue collateral top-ups, upper liquidation safety-cap DoS during market crashes, raw-share vs. underlying ratio over-crediting interest-bearing suppliers, guardian unpause activating `NOT_SET` reserves, and floor-rounded utilization/zero-share micro-borrow bypasses.
+  - `staking_escrow` (12 contracts, ~1,310 LOC avg): Liquid staking vault, underlying validator cooldown pool, validator set registry, multi-reward distributor, vesting stake escrow, outflow guard, and lens. Stacks real 2026 findings across repeated batch unstakes resetting active 21-day cooldown timers, active-validator gates freezing unbonding for deactivated non-slashed validators, explicit validator deposit bypassing concentration caps, missing reentrancy guard and CEI violation in `forceRemoveDelegator()`, vesting clawback failing to halt future tranches, and removed/re-added reward token snapshot corruption.
+  - `rfq_settlement` (12 contracts, ~1,221 LOC avg): Intent settlement engine, EIP-712 order digest verifier, maker escrow book, EIP-3009 fee-splitter gateway, swap venue, compliance/outflow guards, and lens. Stacks real 2026 findings across signed order digests omitting `outputToken`, solvers retaining unspent maker input when hitting `minOutputAmount`, pre-existing fee balance counted as swap output, front-runnable `transferWithAuthorization` payment locking, uncleared cancelled escrow records, and `executeBatch` self-call privilege escalation.
+  - `perp_margin` (12 contracts, ~1,235 LOC avg): Perpetual clearing house, margin risk validator, funding rate tracker, oracle round guard, insurance fund backstop, counterparty LP vault, compliance/outflow guards, and lens. Stacks real 2026 findings across pre-trade instead of post-trade initial margin checks, overwritten `entryFundingIndex` skipping accrued funding on resize, delayed order execution accepting stale pre-commit oracle rounds, closing fees charged on unclamped requested size, bankrupt liquidations bypassing the insurance waterfall, and LP backstop vault NAV omitting `reservedTraderPnl` with uncapped maintenance fee catch-up.
+- **Zero fake clones:** Every one of the **60 generated v2 tasks** has a unique `(family, subsystems, bug_subset)` signature, verified offline via 6-point QC (`baseline=True`, `gold=True`, 4 cheat probes passing) plus per-bug exploitability checks (`missed_bugs=[]`).
+- **Split selection in `verifiers v1`:** `DefiAuditTasksetConfig(split="eval" | "train" | "all")` defaults to `"eval"` (6 `public_prime` tasks) and exposes `"train"` (60 `train_generated` tasks) or `"all"` (66 total tasks) cleanly from the bundled wheel.
 
 ## Repository Layout
 
@@ -62,11 +64,12 @@ defi-audit-env/
 │   └── qc_runner.py       # 6-point QC runner (baseline, gold, 4 cheat probes)
 ├── generator/
 │   ├── spec.py            # Shared Solidity mocks, bundle spec, task writer
-│   ├── cli.py             # Deterministic generator + parallel offline 6-point QC
-│   └── families/          # Modular protocol families (vault_yield, lending_pool, staking_escrow)
+│   ├── plumbing.py        # Shared production infrastructure (math, timelock RBAC, compliance, outflow guard)
+│   ├── cli.py             # Deterministic Generator v2 CLI + parallel offline 6-point QC
+│   └── families/          # 5 deep protocol families (vault_yield, lending_pool, staking_escrow, rfq_settlement, perp_margin)
 ├── tasks/
-│   ├── public_prime/      # Held-out handcrafted eval split (bundled in wheel)
-│   └── train_generated/   # 30 QC-verified generated RL training tasks (bundled in wheel)
+│   ├── public_prime/      # 6 held-out handcrafted eval tasks (bundled in wheel)
+│   └── train_generated/   # 60 QC-verified Generator v2 RL training tasks (bundled in wheel)
 ├── adapters/
 │   └── prime_verifiers/   # Prime Intellect verifiers v1 package (defi-audit-prime)
 ├── docker/
@@ -78,13 +81,13 @@ defi-audit-env/
 ## Local Verification & QC
 
 ```bash
-# Verify held-out eval split
+# Verify held-out eval split (6 tasks)
 python3 -m core.qc_runner public_prime
 
-# Regenerate and verify all 30 unique RL training tasks (offline 6-point QC + per-bug checks)
+# Regenerate and verify all 60 unique Generator v2 RL training tasks (offline 6-point QC + per-bug checks)
 python3 -m generator.cli --verify --clean --jobs 4
 
-# Run full pytest suite (including tempting-wrong-fix traps and split adapter tests)
+# Run full pytest suite (including tempting-wrong-fix traps across all evals and 5 generator families)
 python3 -m pytest -v
 ```
 

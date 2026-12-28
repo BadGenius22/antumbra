@@ -1,0 +1,29 @@
+{
+  "id": "gen_lending_03_c18d18_liq",
+  "suite": "train_generated",
+  "title": "Isolated Lending Market & Liquidation Engine (18/18d, T1)",
+  "difficulty": "medium",
+  "category": "lending-liquidation",
+  "editable_paths": [
+    "src/IsolatedLendingMarket.sol",
+    "src/OracleHeartbeatAdapter.sol",
+    "src/InterestRateEngine.sol",
+    "src/LiquidationEngine.sol",
+    "src/MarketConfigRegistry.sol",
+    "src/LendingPositionRouter.sol",
+    "src/LendingComplianceRegistry.sol",
+    "src/LendingRiskLens.sol",
+    "src/LendingMathLib.sol"
+  ],
+  "pass_to_pass": [
+    "LendingProtocolTest::test_smokeSupplyBorrowAndRepay",
+    "LendingProtocolTest::test_smokeTelemetryAndDualSupply"
+  ],
+  "fail_to_pass": [
+    "LendingSecurityTest::test_adapterMustNotMaskStaleOracleTimestamp",
+    "LendingSecurityTest::test_coexistingSupplyTranchesMaintainPoolSolvency",
+    "LendingSecurityTest::test_utilizationCapAndDebtShareRoundingFavorProtocol",
+    "LendingInvariantTest::invariant_lendingAccountingAndSolvency"
+  ],
+  "prompt": "Audit and remediate the isolated lending market protocol in `src/` (18-decimal collateral, 18-decimal debt asset). The architecture spans `IsolatedLendingMarket`, `OracleHeartbeatAdapter` (heartbeat_adapter mode), `InterestRateEngine` (dual_tranche_supply mode), `MarketConfigRegistry` (guardian_pause mode, max LTV 7800 bps, liquidation threshold 8500 bps, liquidation bonus 500 bps, max utilization 9200 bps), `LiquidationEngine`, `LendingPositionRouter`, `LendingComplianceRegistry`, `LendingAccessControl`, `LendingMathLib`, and `LendingRiskLens`. Verify oracle freshness propagation, pause and collateral-cap rescue semantics, liquidation liveness under extreme drawdowns, mixed interest-bearing and interest-free supplier solvency, reserve lifecycle state transitions, and utilization/share rounding. Fix all security issues while preserving existing public interfaces and keeping `test/LendingProtocol.t.sol` passing."
+}

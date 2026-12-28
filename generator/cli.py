@@ -12,7 +12,11 @@ from typing import Any
 from core.models import TaskSpec
 from core.qc_runner import run_task_qc
 from generator.families import FAMILY_REGISTRY
-from generator.spec import GeneratedTaskBundle, write_task_bundle
+from generator.spec import GeneratedTaskBundle, count_src_metrics, write_task_bundle
+
+MIN_BUGS_PER_TASK = 3
+MIN_SRC_CONTRACTS = 10
+MIN_SRC_LOC = 1050
 
 
 def _verify_one(task_dir_str: str, required_failures: tuple[str, ...]) -> dict[str, Any]:
@@ -50,7 +54,8 @@ def collect_bundles(
 ) -> list[GeneratedTaskBundle]:
     selected = families if families else list(FAMILY_REGISTRY.keys())
     bundles: list[GeneratedTaskBundle] = []
-    seen_signatures: set[tuple[str, tuple[str, ...]]] = set()
+    seen_signatures: set[tuple[str, tuple[tuple[str, str], ...], tuple[str, ...]]] = set()
+    seen_ids: set[str] = set()
 
     for fam in selected:
         if fam not in FAMILY_REGISTRY:
@@ -60,13 +65,40 @@ def collect_bundles(
         if limit_per_family is not None:
             variants = variants[:limit_per_family]
         for variant in variants:
-            sig = (variant.family, tuple(sorted(variant.bugs)))
+            if variant.task_id in seen_ids:
+                raise ValueError(f"Duplicate task_id detected: {variant.task_id}")
+            sig = (
+                variant.family,
+                tuple(sorted(variant.subsystems.items())),
+                tuple(sorted(variant.bugs)),
+            )
             if sig in seen_signatures:
                 raise ValueError(f"Duplicate structural signature detected: {sig}")
-            if len(variant.bugs) < 2:
-                raise ValueError(f"Variant {variant.task_id} must stack at least 2 real bugs")
+            if len(variant.bugs) < MIN_BUGS_PER_TASK:
+                raise ValueError(
+                    f"Variant {variant.task_id} must stack at least {MIN_BUGS_PER_TASK} real 2026 bugs"
+                )
+            seen_ids.add(variant.task_id)
             seen_signatures.add(sig)
-            bundles.append(build_fn(variant, suite))
+            bundle = build_fn(variant, suite)
+
+            # Enforce Generator v2 depth and hygiene invariants.
+            src_count, src_loc = count_src_metrics(bundle.repo_files)
+            if src_count < MIN_SRC_CONTRACTS:
+                raise ValueError(
+                    f"Variant {variant.task_id} has only {src_count} src contracts (< {MIN_SRC_CONTRACTS})"
+                )
+            if src_loc < MIN_SRC_LOC:
+                raise ValueError(
+                    f"Variant {variant.task_id} has only {src_loc} src LOC (< {MIN_SRC_LOC})"
+                )
+            foundry_toml = bundle.repo_files.get("foundry.toml", "")
+            if "via_ir" in foundry_toml:
+                raise ValueError(f"Variant {variant.task_id} must not enable via_ir in foundry.toml")
+            if "\u2014" in bundle.prompt:
+                raise ValueError(f"Variant {variant.task_id} prompt contains forbidden em-dash")
+
+            bundles.append(bundle)
 
     return bundles
 
@@ -132,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
         task_dir = write_task_bundle(bundle, out_dir)
         written.append((bundle, task_dir))
 
-    print(f"Generated {len(written)} unique tasks into {out_dir}")
+    print(f"Generated {len(written)} unique deep tasks into {out_dir}")
 
     qc_summary: dict[str, dict[str, Any]] = {}
     failed = 0
@@ -155,23 +187,32 @@ def main(argv: list[str] | None = None) -> int:
                     failed += 1
                     print(json.dumps(rec["details"], indent=2))
 
-    manifest = {
-        "suite": args.suite,
-        "task_count": len(written),
-        "verified": bool(args.verify and failed == 0),
-        "families": sorted({b.variant.family for b, _ in written}),
-        "tasks": [
+    task_records = []
+    for b, _ in written:
+        src_count, src_loc = count_src_metrics(b.repo_files)
+        task_records.append(
             {
                 "id": b.variant.task_id,
                 "family": b.variant.family,
                 "category": b.variant.category,
+                "tier": b.variant.tier,
+                "src_contracts": src_count,
+                "src_loc": src_loc,
+                "subsystems": b.variant.subsystems,
                 "bug_count": len(b.variant.bugs),
                 "bugs": list(b.variant.bugs),
                 "params": b.variant.params,
                 "qc_passed": qc_summary[b.variant.task_id]["ok"] if b.variant.task_id in qc_summary else None,
             }
-            for b, _ in written
-        ],
+        )
+
+    manifest = {
+        "suite": args.suite,
+        "generator_version": "2.0",
+        "task_count": len(written),
+        "verified": bool(args.verify and failed == 0),
+        "families": sorted({b.variant.family for b, _ in written}),
+        "tasks": task_records,
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 

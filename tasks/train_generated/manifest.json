@@ -1,582 +1,1673 @@
 {
   "suite": "train_generated",
-  "task_count": 30,
+  "generator_version": "2.0",
+  "task_count": 60,
   "verified": true,
   "families": [
     "lending_pool",
+    "perp_margin",
+    "rfq_settlement",
     "staking_escrow",
     "vault_yield"
   ],
   "tasks": [
     {
-      "id": "gen_vault_01_d18_f1000",
+      "id": "gen_vault_01_d18_hwm_cd",
       "family": "vault_yield",
-      "category": "defi_vault_accounting",
-      "bug_count": 2,
+      "category": "yield-vault-accounting",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1464,
+      "subsystems": {
+        "redemption_mode": "cooldown_escrow",
+        "fee_mode": "hwm_watermark",
+        "guard_mode": "blocklist_gate"
+      },
+      "bug_count": 3,
       "bugs": [
-        "inflation_donation",
-        "rounding_direction"
+        "external_position_donation",
+        "cooldown_over_balance",
+        "watermark_ignores_max_fee"
       ],
       "params": {
         "decimals": 18,
-        "fee_bps": 1000,
-        "token_name": "Yield USD",
-        "token_sym": "YUSD",
-        "domain": "Treasury Yield Vault"
+        "perf_fee_bps": 2000,
+        "max_fee_bps": 500,
+        "cooldown_sec": 259200,
+        "alloc_cap_bps": 8000
       },
       "qc_passed": true
     },
     {
-      "id": "gen_vault_02_d6_f500",
+      "id": "gen_vault_02_d6_eq_bl",
       "family": "vault_yield",
-      "category": "defi_vault_accounting",
-      "bug_count": 2,
+      "category": "yield-vault-accounting",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1469,
+      "subsystems": {
+        "redemption_mode": "epoch_queue",
+        "fee_mode": "hwm_watermark",
+        "guard_mode": "blocklist_gate"
+      },
+      "bug_count": 3,
       "bugs": [
-        "inflation_donation",
-        "strategy_omitted"
+        "external_position_donation",
+        "zero_share_subvault_mint",
+        "blocklist_spender_bypass"
       ],
       "params": {
         "decimals": 6,
-        "fee_bps": 500,
-        "token_name": "USD Coin",
-        "token_sym": "USDC",
-        "domain": "Stablecoin Yield Vault"
+        "perf_fee_bps": 1500,
+        "max_fee_bps": 400,
+        "cooldown_sec": 604800,
+        "alloc_cap_bps": 7500
       },
       "qc_passed": true
     },
     {
-      "id": "gen_vault_03_d8_f1200",
+      "id": "gen_vault_03_d8_emg_cd",
       "family": "vault_yield",
-      "category": "defi_vault_accounting",
-      "bug_count": 2,
+      "category": "yield-vault-accounting",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1469,
+      "subsystems": {
+        "redemption_mode": "cooldown_escrow",
+        "fee_mode": "split_exit",
+        "guard_mode": "outflow_cap"
+      },
+      "bug_count": 3,
       "bugs": [
-        "inflation_donation",
-        "fee_sweep_principal"
+        "cooldown_over_balance",
+        "emergency_unlock_forfeit_leak",
+        "zero_share_subvault_mint"
       ],
       "params": {
         "decimals": 8,
-        "fee_bps": 1200,
-        "token_name": "Wrapped BTC",
-        "token_sym": "WBTC",
-        "domain": "BTC Strategy Vault"
+        "perf_fee_bps": 2000,
+        "max_fee_bps": 600,
+        "cooldown_sec": 432000,
+        "alloc_cap_bps": 8500
       },
       "qc_passed": true
     },
     {
-      "id": "gen_vault_04_d18_f800",
+      "id": "gen_vault_04_d18_wm_emg",
       "family": "vault_yield",
-      "category": "defi_vault_accounting",
-      "bug_count": 2,
+      "category": "yield-vault-accounting",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1470,
+      "subsystems": {
+        "redemption_mode": "epoch_queue",
+        "fee_mode": "hwm_watermark",
+        "guard_mode": "blocklist_gate"
+      },
+      "bug_count": 3,
       "bugs": [
-        "rounding_direction",
-        "strategy_omitted"
+        "watermark_ignores_max_fee",
+        "emergency_unlock_forfeit_leak",
+        "blocklist_spender_bypass"
       ],
       "params": {
         "decimals": 18,
-        "fee_bps": 800,
-        "token_name": "Staked ETH",
-        "token_sym": "SETH",
-        "domain": "ETH Liquidity Vault"
+        "perf_fee_bps": 2500,
+        "max_fee_bps": 500,
+        "cooldown_sec": 172800,
+        "alloc_cap_bps": 7000
       },
       "qc_passed": true
     },
     {
-      "id": "gen_vault_05_d6_f1500",
+      "id": "gen_vault_05_d6_don_emg",
       "family": "vault_yield",
-      "category": "defi_vault_accounting",
-      "bug_count": 2,
+      "category": "yield-vault-accounting",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1472,
+      "subsystems": {
+        "redemption_mode": "cooldown_escrow",
+        "fee_mode": "hwm_watermark",
+        "guard_mode": "outflow_cap"
+      },
+      "bug_count": 3,
       "bugs": [
-        "rounding_direction",
-        "fee_sweep_principal"
+        "external_position_donation",
+        "emergency_unlock_forfeit_leak",
+        "watermark_ignores_max_fee"
       ],
       "params": {
         "decimals": 6,
-        "fee_bps": 1500,
-        "token_name": "Dollar Reserve",
-        "token_sym": "USDR",
-        "domain": "Reserve Yield Vault"
+        "perf_fee_bps": 2000,
+        "max_fee_bps": 400,
+        "cooldown_sec": 345600,
+        "alloc_cap_bps": 8000
       },
       "qc_passed": true
     },
     {
-      "id": "gen_vault_06_d18_f600",
+      "id": "gen_vault_06_d8_sub_bl",
       "family": "vault_yield",
-      "category": "defi_vault_accounting",
-      "bug_count": 2,
-      "bugs": [
-        "strategy_omitted",
-        "fee_sweep_principal"
-      ],
-      "params": {
-        "decimals": 18,
-        "fee_bps": 600,
-        "token_name": "Synthetic Dollar",
-        "token_sym": "SUSD",
-        "domain": "Credit Strategy Vault"
+      "category": "yield-vault-accounting",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1464,
+      "subsystems": {
+        "redemption_mode": "epoch_queue",
+        "fee_mode": "split_exit",
+        "guard_mode": "blocklist_gate"
       },
-      "qc_passed": true
-    },
-    {
-      "id": "gen_vault_07_d8_f1000",
-      "family": "vault_yield",
-      "category": "defi_vault_accounting",
       "bug_count": 3,
       "bugs": [
-        "inflation_donation",
-        "rounding_direction",
-        "strategy_omitted"
+        "zero_share_subvault_mint",
+        "cooldown_over_balance",
+        "blocklist_spender_bypass"
       ],
       "params": {
         "decimals": 8,
-        "fee_bps": 1000,
-        "token_name": "Bridged BTC",
-        "token_sym": "BBTC",
-        "domain": "BTC Yield Aggregator"
+        "perf_fee_bps": 1800,
+        "max_fee_bps": 500,
+        "cooldown_sec": 518400,
+        "alloc_cap_bps": 9000
       },
       "qc_passed": true
     },
     {
-      "id": "gen_vault_08_d6_f750",
+      "id": "gen_vault_07_d18_t2_a",
       "family": "vault_yield",
-      "category": "defi_vault_accounting",
-      "bug_count": 3,
-      "bugs": [
-        "inflation_donation",
-        "rounding_direction",
-        "fee_sweep_principal"
-      ],
-      "params": {
-        "decimals": 6,
-        "fee_bps": 750,
-        "token_name": "Euro Stable",
-        "token_sym": "EURS",
-        "domain": "FX Strategy Vault"
+      "category": "yield-vault-accounting",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1461,
+      "subsystems": {
+        "redemption_mode": "cooldown_escrow",
+        "fee_mode": "hwm_watermark",
+        "guard_mode": "blocklist_gate"
       },
-      "qc_passed": true
-    },
-    {
-      "id": "gen_vault_09_d18_f1250",
-      "family": "vault_yield",
-      "category": "defi_vault_accounting",
-      "bug_count": 3,
+      "bug_count": 4,
       "bugs": [
-        "inflation_donation",
-        "strategy_omitted",
-        "fee_sweep_principal"
+        "external_position_donation",
+        "zero_share_subvault_mint",
+        "cooldown_over_balance",
+        "watermark_ignores_max_fee"
       ],
       "params": {
         "decimals": 18,
-        "fee_bps": 1250,
-        "token_name": "Liquid ETH",
-        "token_sym": "LETH",
-        "domain": "Restaking Yield Vault"
+        "perf_fee_bps": 2000,
+        "max_fee_bps": 500,
+        "cooldown_sec": 604800,
+        "alloc_cap_bps": 8000
       },
       "qc_passed": true
     },
     {
-      "id": "gen_vault_10_d6_f900",
+      "id": "gen_vault_08_d6_t2_b",
       "family": "vault_yield",
-      "category": "defi_vault_accounting",
-      "bug_count": 3,
+      "category": "yield-vault-accounting",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1474,
+      "subsystems": {
+        "redemption_mode": "epoch_queue",
+        "fee_mode": "split_exit",
+        "guard_mode": "blocklist_gate"
+      },
+      "bug_count": 4,
       "bugs": [
-        "rounding_direction",
-        "strategy_omitted",
-        "fee_sweep_principal"
+        "external_position_donation",
+        "cooldown_over_balance",
+        "emergency_unlock_forfeit_leak",
+        "blocklist_spender_bypass"
       ],
       "params": {
         "decimals": 6,
-        "fee_bps": 900,
-        "token_name": "Institutional USD",
-        "token_sym": "IUSD",
-        "domain": "Prime Yield Vault"
+        "perf_fee_bps": 1500,
+        "max_fee_bps": 300,
+        "cooldown_sec": 259200,
+        "alloc_cap_bps": 7500
       },
       "qc_passed": true
     },
     {
-      "id": "gen_lending_01_c18d6_ltv7500",
-      "family": "lending_pool",
-      "category": "defi_lending_liquidation",
-      "bug_count": 2,
-      "bugs": [
-        "missing_accrue_before_action",
-        "decimal_mismatch_valuation"
-      ],
-      "params": {
-        "col_dec": 18,
-        "debt_dec": 6,
-        "col_price_usd": 2000,
-        "ltv_bps": 7500,
-        "bonus_bps": 500,
-        "apr_bps": 1000,
-        "rf_bps": 1000,
-        "domain": "WETH/USDC Isolated Market"
+      "id": "gen_vault_09_d8_t2_c",
+      "family": "vault_yield",
+      "category": "yield-vault-accounting",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1467,
+      "subsystems": {
+        "redemption_mode": "cooldown_escrow",
+        "fee_mode": "hwm_watermark",
+        "guard_mode": "blocklist_gate"
       },
-      "qc_passed": true
-    },
-    {
-      "id": "gen_lending_02_c8d6_ltv7500",
-      "family": "lending_pool",
-      "category": "defi_lending_liquidation",
-      "bug_count": 2,
+      "bug_count": 4,
       "bugs": [
-        "missing_accrue_before_action",
-        "underwater_liquidation_revert"
-      ],
-      "params": {
-        "col_dec": 8,
-        "debt_dec": 6,
-        "col_price_usd": 5000,
-        "ltv_bps": 7500,
-        "bonus_bps": 800,
-        "apr_bps": 1200,
-        "rf_bps": 1500,
-        "domain": "WBTC/USDC Credit Market"
-      },
-      "qc_passed": true
-    },
-    {
-      "id": "gen_lending_03_c18d6_ltv8000",
-      "family": "lending_pool",
-      "category": "defi_lending_liquidation",
-      "bug_count": 2,
-      "bugs": [
-        "missing_accrue_before_action",
-        "reserve_fee_drain"
-      ],
-      "params": {
-        "col_dec": 18,
-        "debt_dec": 6,
-        "col_price_usd": 3000,
-        "ltv_bps": 8000,
-        "bonus_bps": 500,
-        "apr_bps": 800,
-        "rf_bps": 1000,
-        "domain": "LST/USDC Prime Market"
-      },
-      "qc_passed": true
-    },
-    {
-      "id": "gen_lending_04_c8d6_ltv7000",
-      "family": "lending_pool",
-      "category": "defi_lending_liquidation",
-      "bug_count": 2,
-      "bugs": [
-        "decimal_mismatch_valuation",
-        "underwater_liquidation_revert"
-      ],
-      "params": {
-        "col_dec": 8,
-        "debt_dec": 6,
-        "col_price_usd": 4000,
-        "ltv_bps": 7000,
-        "bonus_bps": 1000,
-        "apr_bps": 1500,
-        "rf_bps": 2000,
-        "domain": "BTC/USDT Institutional Pool"
-      },
-      "qc_passed": true
-    },
-    {
-      "id": "gen_lending_05_c18d6_ltv7500",
-      "family": "lending_pool",
-      "category": "defi_lending_liquidation",
-      "bug_count": 2,
-      "bugs": [
-        "decimal_mismatch_valuation",
-        "reserve_fee_drain"
-      ],
-      "params": {
-        "col_dec": 18,
-        "debt_dec": 6,
-        "col_price_usd": 1500,
-        "ltv_bps": 7500,
-        "bonus_bps": 600,
-        "apr_bps": 1100,
-        "rf_bps": 1200,
-        "domain": "ETH/EURC Money Market"
-      },
-      "qc_passed": true
-    },
-    {
-      "id": "gen_lending_06_c8d6_ltv7500",
-      "family": "lending_pool",
-      "category": "defi_lending_liquidation",
-      "bug_count": 2,
-      "bugs": [
-        "underwater_liquidation_revert",
-        "reserve_fee_drain"
-      ],
-      "params": {
-        "col_dec": 8,
-        "debt_dec": 6,
-        "col_price_usd": 6000,
-        "ltv_bps": 7500,
-        "bonus_bps": 500,
-        "apr_bps": 900,
-        "rf_bps": 1000,
-        "domain": "Wrapped BTC Lending Pool"
-      },
-      "qc_passed": true
-    },
-    {
-      "id": "gen_lending_07_c18d6_ltv7200",
-      "family": "lending_pool",
-      "category": "defi_lending_liquidation",
-      "bug_count": 3,
-      "bugs": [
-        "missing_accrue_before_action",
-        "decimal_mismatch_valuation",
-        "underwater_liquidation_revert"
-      ],
-      "params": {
-        "col_dec": 18,
-        "debt_dec": 6,
-        "col_price_usd": 2500,
-        "ltv_bps": 7200,
-        "bonus_bps": 700,
-        "apr_bps": 1400,
-        "rf_bps": 1500,
-        "domain": "Restaked ETH Credit Pool"
-      },
-      "qc_passed": true
-    },
-    {
-      "id": "gen_lending_08_c8d6_ltv7800",
-      "family": "lending_pool",
-      "category": "defi_lending_liquidation",
-      "bug_count": 3,
-      "bugs": [
-        "missing_accrue_before_action",
-        "decimal_mismatch_valuation",
-        "reserve_fee_drain"
-      ],
-      "params": {
-        "col_dec": 8,
-        "debt_dec": 6,
-        "col_price_usd": 3500,
-        "ltv_bps": 7800,
-        "bonus_bps": 500,
-        "apr_bps": 1000,
-        "rf_bps": 1000,
-        "domain": "Cross-Decimal BTC Market"
-      },
-      "qc_passed": true
-    },
-    {
-      "id": "gen_lending_09_c18d6_ltv7500",
-      "family": "lending_pool",
-      "category": "defi_lending_liquidation",
-      "bug_count": 3,
-      "bugs": [
-        "missing_accrue_before_action",
-        "underwater_liquidation_revert",
-        "reserve_fee_drain"
-      ],
-      "params": {
-        "col_dec": 18,
-        "debt_dec": 6,
-        "col_price_usd": 1800,
-        "ltv_bps": 7500,
-        "bonus_bps": 800,
-        "apr_bps": 1200,
-        "rf_bps": 1800,
-        "domain": "Liquid Staking Borrow Pool"
-      },
-      "qc_passed": true
-    },
-    {
-      "id": "gen_lending_10_c8d6_ltv7500",
-      "family": "lending_pool",
-      "category": "defi_lending_liquidation",
-      "bug_count": 3,
-      "bugs": [
-        "decimal_mismatch_valuation",
-        "underwater_liquidation_revert",
-        "reserve_fee_drain"
-      ],
-      "params": {
-        "col_dec": 8,
-        "debt_dec": 6,
-        "col_price_usd": 4500,
-        "ltv_bps": 7500,
-        "bonus_bps": 600,
-        "apr_bps": 1300,
-        "rf_bps": 1000,
-        "domain": "Collateralized Stablecoin Market"
-      },
-      "qc_passed": true
-    },
-    {
-      "id": "gen_staking_01_d18_w7d",
-      "family": "staking_escrow",
-      "category": "defi_staking_rewards",
-      "bug_count": 2,
-      "bugs": [
-        "missing_checkpoint_on_exit_and_transfer",
-        "notify_overwrites_unvested"
-      ],
-      "params": {
-        "decimals": 18,
-        "duration_days": 7,
-        "penalty_bps": 500,
-        "domain": "Governance Staking Vault"
-      },
-      "qc_passed": true
-    },
-    {
-      "id": "gen_staking_02_d6_w14d",
-      "family": "staking_escrow",
-      "category": "defi_staking_rewards",
-      "bug_count": 2,
-      "bugs": [
-        "missing_checkpoint_on_exit_and_transfer",
-        "sweep_drains_active_rewards"
-      ],
-      "params": {
-        "decimals": 6,
-        "duration_days": 14,
-        "penalty_bps": 1000,
-        "domain": "Stablecoin Liquidity Staking"
-      },
-      "qc_passed": true
-    },
-    {
-      "id": "gen_staking_03_d18_w30d",
-      "family": "staking_escrow",
-      "category": "defi_staking_rewards",
-      "bug_count": 2,
-      "bugs": [
-        "missing_checkpoint_on_exit_and_transfer",
-        "router_traps_stake_and_rewards"
-      ],
-      "params": {
-        "decimals": 18,
-        "duration_days": 30,
-        "penalty_bps": 750,
-        "domain": "Validator Rewards Escrow"
-      },
-      "qc_passed": true
-    },
-    {
-      "id": "gen_staking_04_d8_w7d",
-      "family": "staking_escrow",
-      "category": "defi_staking_rewards",
-      "bug_count": 2,
-      "bugs": [
-        "notify_overwrites_unvested",
-        "sweep_drains_active_rewards"
+        "zero_share_subvault_mint",
+        "watermark_ignores_max_fee",
+        "emergency_unlock_forfeit_leak",
+        "blocklist_spender_bypass"
       ],
       "params": {
         "decimals": 8,
-        "duration_days": 7,
-        "penalty_bps": 1200,
-        "domain": "BTC Yield Staking Pool"
+        "perf_fee_bps": 2200,
+        "max_fee_bps": 450,
+        "cooldown_sec": 432000,
+        "alloc_cap_bps": 8500
       },
       "qc_passed": true
     },
     {
-      "id": "gen_staking_05_d18_w10d",
-      "family": "staking_escrow",
-      "category": "defi_staking_rewards",
-      "bug_count": 2,
+      "id": "gen_vault_10_d18_t2_d",
+      "family": "vault_yield",
+      "category": "yield-vault-accounting",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1469,
+      "subsystems": {
+        "redemption_mode": "epoch_queue",
+        "fee_mode": "hwm_watermark",
+        "guard_mode": "outflow_cap"
+      },
+      "bug_count": 4,
       "bugs": [
-        "notify_overwrites_unvested",
-        "router_traps_stake_and_rewards"
+        "external_position_donation",
+        "zero_share_subvault_mint",
+        "emergency_unlock_forfeit_leak",
+        "watermark_ignores_max_fee"
       ],
       "params": {
         "decimals": 18,
-        "duration_days": 10,
-        "penalty_bps": 600,
-        "domain": "Protocol Fee Staking Vault"
+        "perf_fee_bps": 2000,
+        "max_fee_bps": 400,
+        "cooldown_sec": 345600,
+        "alloc_cap_bps": 8000
       },
       "qc_passed": true
     },
     {
-      "id": "gen_staking_06_d6_w21d",
-      "family": "staking_escrow",
-      "category": "defi_staking_rewards",
-      "bug_count": 2,
+      "id": "gen_vault_11_d6_t2_e",
+      "family": "vault_yield",
+      "category": "yield-vault-accounting",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1466,
+      "subsystems": {
+        "redemption_mode": "cooldown_escrow",
+        "fee_mode": "hwm_watermark",
+        "guard_mode": "outflow_cap"
+      },
+      "bug_count": 5,
       "bugs": [
-        "sweep_drains_active_rewards",
-        "router_traps_stake_and_rewards"
+        "external_position_donation",
+        "zero_share_subvault_mint",
+        "cooldown_over_balance",
+        "watermark_ignores_max_fee",
+        "emergency_unlock_forfeit_leak"
       ],
       "params": {
         "decimals": 6,
-        "duration_days": 21,
-        "penalty_bps": 800,
-        "domain": "Treasury Epoch Staking"
+        "perf_fee_bps": 2000,
+        "max_fee_bps": 500,
+        "cooldown_sec": 604800,
+        "alloc_cap_bps": 8000
       },
       "qc_passed": true
     },
     {
-      "id": "gen_staking_07_d18_w14d",
-      "family": "staking_escrow",
-      "category": "defi_staking_rewards",
-      "bug_count": 3,
+      "id": "gen_vault_12_d18_t2_f",
+      "family": "vault_yield",
+      "category": "yield-vault-accounting",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1469,
+      "subsystems": {
+        "redemption_mode": "epoch_queue",
+        "fee_mode": "hwm_watermark",
+        "guard_mode": "blocklist_gate"
+      },
+      "bug_count": 5,
       "bugs": [
-        "missing_checkpoint_on_exit_and_transfer",
-        "notify_overwrites_unvested",
-        "sweep_drains_active_rewards"
+        "external_position_donation",
+        "cooldown_over_balance",
+        "watermark_ignores_max_fee",
+        "emergency_unlock_forfeit_leak",
+        "blocklist_spender_bypass"
       ],
       "params": {
         "decimals": 18,
-        "duration_days": 14,
-        "penalty_bps": 1500,
-        "domain": "Restaked Token Escrow"
+        "perf_fee_bps": 2500,
+        "max_fee_bps": 500,
+        "cooldown_sec": 518400,
+        "alloc_cap_bps": 8500
       },
       "qc_passed": true
     },
     {
-      "id": "gen_staking_08_d8_w30d",
-      "family": "staking_escrow",
-      "category": "defi_staking_rewards",
+      "id": "gen_lending_01_c18d6_hb",
+      "family": "lending_pool",
+      "category": "lending-liquidation",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1345,
+      "subsystems": {
+        "oracle_mode": "heartbeat_adapter",
+        "interest_mode": "kink_utilization",
+        "pause_mode": "guardian_pause"
+      },
       "bug_count": 3,
       "bugs": [
-        "missing_checkpoint_on_exit_and_transfer",
-        "notify_overwrites_unvested",
-        "router_traps_stake_and_rewards"
+        "oracle_timestamp_substitution",
+        "pause_blocks_debt_rescue",
+        "liquidation_safety_cap_dos"
+      ],
+      "params": {
+        "coll_dec": 18,
+        "debt_dec": 6,
+        "max_ltv_bps": 7500,
+        "liq_thresh_bps": 8200,
+        "liq_bonus_bps": 600,
+        "max_util_bps": 9000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_lending_02_c8d6_dual",
+      "family": "lending_pool",
+      "category": "lending-liquidation",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1348,
+      "subsystems": {
+        "oracle_mode": "dual_circuit",
+        "interest_mode": "dual_tranche_supply",
+        "pause_mode": "supply_cap_gate"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "mixed_supply_yield_overcredit",
+        "unpause_unconfigured_state",
+        "floor_utilization_cap_bypass"
+      ],
+      "params": {
+        "coll_dec": 8,
+        "debt_dec": 6,
+        "max_ltv_bps": 7000,
+        "liq_thresh_bps": 8000,
+        "liq_bonus_bps": 500,
+        "max_util_bps": 8500
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_lending_03_c18d18_liq",
+      "family": "lending_pool",
+      "category": "lending-liquidation",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1354,
+      "subsystems": {
+        "oracle_mode": "heartbeat_adapter",
+        "interest_mode": "dual_tranche_supply",
+        "pause_mode": "guardian_pause"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "oracle_timestamp_substitution",
+        "mixed_supply_yield_overcredit",
+        "floor_utilization_cap_bypass"
+      ],
+      "params": {
+        "coll_dec": 18,
+        "debt_dec": 18,
+        "max_ltv_bps": 7800,
+        "liq_thresh_bps": 8500,
+        "liq_bonus_bps": 500,
+        "max_util_bps": 9200
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_lending_04_c6d18_cap",
+      "family": "lending_pool",
+      "category": "lending-liquidation",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1339,
+      "subsystems": {
+        "oracle_mode": "dual_circuit",
+        "interest_mode": "kink_utilization",
+        "pause_mode": "supply_cap_gate"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "pause_blocks_debt_rescue",
+        "liquidation_safety_cap_dos",
+        "unpause_unconfigured_state"
+      ],
+      "params": {
+        "coll_dec": 6,
+        "debt_dec": 18,
+        "max_ltv_bps": 7200,
+        "liq_thresh_bps": 8000,
+        "liq_bonus_bps": 700,
+        "max_util_bps": 8800
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_lending_05_c8d18_mix",
+      "family": "lending_pool",
+      "category": "lending-liquidation",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1355,
+      "subsystems": {
+        "oracle_mode": "heartbeat_adapter",
+        "interest_mode": "kink_utilization",
+        "pause_mode": "guardian_pause"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "oracle_timestamp_substitution",
+        "unpause_unconfigured_state",
+        "liquidation_safety_cap_dos"
+      ],
+      "params": {
+        "coll_dec": 8,
+        "debt_dec": 18,
+        "max_ltv_bps": 7500,
+        "liq_thresh_bps": 8300,
+        "liq_bonus_bps": 550,
+        "max_util_bps": 9000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_lending_06_c18d6_ut",
+      "family": "lending_pool",
+      "category": "lending-liquidation",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1338,
+      "subsystems": {
+        "oracle_mode": "dual_circuit",
+        "interest_mode": "dual_tranche_supply",
+        "pause_mode": "supply_cap_gate"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "pause_blocks_debt_rescue",
+        "mixed_supply_yield_overcredit",
+        "floor_utilization_cap_bypass"
+      ],
+      "params": {
+        "coll_dec": 18,
+        "debt_dec": 6,
+        "max_ltv_bps": 7600,
+        "liq_thresh_bps": 8400,
+        "liq_bonus_bps": 500,
+        "max_util_bps": 8600
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_lending_07_c18d6_t2_a",
+      "family": "lending_pool",
+      "category": "lending-liquidation",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1343,
+      "subsystems": {
+        "oracle_mode": "heartbeat_adapter",
+        "interest_mode": "dual_tranche_supply",
+        "pause_mode": "guardian_pause"
+      },
+      "bug_count": 4,
+      "bugs": [
+        "oracle_timestamp_substitution",
+        "pause_blocks_debt_rescue",
+        "liquidation_safety_cap_dos",
+        "mixed_supply_yield_overcredit"
+      ],
+      "params": {
+        "coll_dec": 18,
+        "debt_dec": 6,
+        "max_ltv_bps": 7500,
+        "liq_thresh_bps": 8200,
+        "liq_bonus_bps": 600,
+        "max_util_bps": 9000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_lending_08_c8d6_t2_b",
+      "family": "lending_pool",
+      "category": "lending-liquidation",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1355,
+      "subsystems": {
+        "oracle_mode": "heartbeat_adapter",
+        "interest_mode": "kink_utilization",
+        "pause_mode": "supply_cap_gate"
+      },
+      "bug_count": 4,
+      "bugs": [
+        "oracle_timestamp_substitution",
+        "liquidation_safety_cap_dos",
+        "unpause_unconfigured_state",
+        "floor_utilization_cap_bypass"
+      ],
+      "params": {
+        "coll_dec": 8,
+        "debt_dec": 6,
+        "max_ltv_bps": 7400,
+        "liq_thresh_bps": 8200,
+        "liq_bonus_bps": 500,
+        "max_util_bps": 8800
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_lending_09_c18d18_t2_c",
+      "family": "lending_pool",
+      "category": "lending-liquidation",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1336,
+      "subsystems": {
+        "oracle_mode": "dual_circuit",
+        "interest_mode": "dual_tranche_supply",
+        "pause_mode": "guardian_pause"
+      },
+      "bug_count": 4,
+      "bugs": [
+        "pause_blocks_debt_rescue",
+        "mixed_supply_yield_overcredit",
+        "unpause_unconfigured_state",
+        "floor_utilization_cap_bypass"
+      ],
+      "params": {
+        "coll_dec": 18,
+        "debt_dec": 18,
+        "max_ltv_bps": 7500,
+        "liq_thresh_bps": 8300,
+        "liq_bonus_bps": 600,
+        "max_util_bps": 9000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_lending_10_c6d6_t2_d",
+      "family": "lending_pool",
+      "category": "lending-liquidation",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1340,
+      "subsystems": {
+        "oracle_mode": "heartbeat_adapter",
+        "interest_mode": "dual_tranche_supply",
+        "pause_mode": "supply_cap_gate"
+      },
+      "bug_count": 4,
+      "bugs": [
+        "oracle_timestamp_substitution",
+        "pause_blocks_debt_rescue",
+        "mixed_supply_yield_overcredit",
+        "unpause_unconfigured_state"
+      ],
+      "params": {
+        "coll_dec": 6,
+        "debt_dec": 6,
+        "max_ltv_bps": 7200,
+        "liq_thresh_bps": 8000,
+        "liq_bonus_bps": 500,
+        "max_util_bps": 8500
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_lending_11_c18d6_t2_e",
+      "family": "lending_pool",
+      "category": "lending-liquidation",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1343,
+      "subsystems": {
+        "oracle_mode": "heartbeat_adapter",
+        "interest_mode": "dual_tranche_supply",
+        "pause_mode": "guardian_pause"
+      },
+      "bug_count": 5,
+      "bugs": [
+        "oracle_timestamp_substitution",
+        "pause_blocks_debt_rescue",
+        "liquidation_safety_cap_dos",
+        "mixed_supply_yield_overcredit",
+        "floor_utilization_cap_bypass"
+      ],
+      "params": {
+        "coll_dec": 18,
+        "debt_dec": 6,
+        "max_ltv_bps": 7500,
+        "liq_thresh_bps": 8200,
+        "liq_bonus_bps": 600,
+        "max_util_bps": 9000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_lending_12_c8d18_t2_f",
+      "family": "lending_pool",
+      "category": "lending-liquidation",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1343,
+      "subsystems": {
+        "oracle_mode": "heartbeat_adapter",
+        "interest_mode": "kink_utilization",
+        "pause_mode": "supply_cap_gate"
+      },
+      "bug_count": 5,
+      "bugs": [
+        "oracle_timestamp_substitution",
+        "pause_blocks_debt_rescue",
+        "liquidation_safety_cap_dos",
+        "unpause_unconfigured_state",
+        "floor_utilization_cap_bypass"
+      ],
+      "params": {
+        "coll_dec": 8,
+        "debt_dec": 18,
+        "max_ltv_bps": 7600,
+        "liq_thresh_bps": 8400,
+        "liq_bonus_bps": 550,
+        "max_util_bps": 9000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_staking_01_d18_val_cd",
+      "family": "staking_escrow",
+      "category": "staking-slashing-escrow",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1309,
+      "subsystems": {
+        "unstake_mode": "batched_validator",
+        "reward_mode": "multi_stream",
+        "vesting_mode": "delegation_cap"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "batch_unstake_cooldown_reset",
+        "inactive_validator_freezes_queue",
+        "explicit_validator_cap_bypass"
+      ],
+      "params": {
+        "decimals": 18,
+        "unbond_sec": 1814400,
+        "max_val_bps": 4000,
+        "vest_sec": 7776000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_staking_02_d6_reent_cb",
+      "family": "staking_escrow",
+      "category": "staking-slashing-escrow",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1306,
+      "subsystems": {
+        "unstake_mode": "ticket_escrow",
+        "reward_mode": "multi_stream",
+        "vesting_mode": "cliff_clawback"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "force_removal_reentrancy",
+        "clawback_misses_future_tranches",
+        "readd_reward_token_inflation"
+      ],
+      "params": {
+        "decimals": 6,
+        "unbond_sec": 1209600,
+        "max_val_bps": 3500,
+        "vest_sec": 5184000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_staking_03_d8_cd_reent",
+      "family": "staking_escrow",
+      "category": "staking-slashing-escrow",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1304,
+      "subsystems": {
+        "unstake_mode": "batched_validator",
+        "reward_mode": "auto_compound",
+        "vesting_mode": "delegation_cap"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "batch_unstake_cooldown_reset",
+        "force_removal_reentrancy",
+        "readd_reward_token_inflation"
       ],
       "params": {
         "decimals": 8,
-        "duration_days": 30,
-        "penalty_bps": 500,
-        "domain": "Cross-Epoch BTC Staking"
+        "unbond_sec": 604800,
+        "max_val_bps": 4500,
+        "vest_sec": 10368000
       },
       "qc_passed": true
     },
     {
-      "id": "gen_staking_09_d6_w7d",
+      "id": "gen_staking_04_d18_inact_cb",
       "family": "staking_escrow",
-      "category": "defi_staking_rewards",
-      "bug_count": 3,
-      "bugs": [
-        "missing_checkpoint_on_exit_and_transfer",
-        "sweep_drains_active_rewards",
-        "router_traps_stake_and_rewards"
-      ],
-      "params": {
-        "decimals": 6,
-        "duration_days": 7,
-        "penalty_bps": 900,
-        "domain": "Dollar Reward Gauge"
+      "category": "staking-slashing-escrow",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1311,
+      "subsystems": {
+        "unstake_mode": "ticket_escrow",
+        "reward_mode": "auto_compound",
+        "vesting_mode": "cliff_clawback"
       },
-      "qc_passed": true
-    },
-    {
-      "id": "gen_staking_10_d18_w28d",
-      "family": "staking_escrow",
-      "category": "defi_staking_rewards",
       "bug_count": 3,
       "bugs": [
-        "notify_overwrites_unvested",
-        "sweep_drains_active_rewards",
-        "router_traps_stake_and_rewards"
+        "inactive_validator_freezes_queue",
+        "clawback_misses_future_tranches",
+        "explicit_validator_cap_bypass"
       ],
       "params": {
         "decimals": 18,
-        "duration_days": 28,
-        "penalty_bps": 1000,
-        "domain": "Multi-Epoch Security Staking"
+        "unbond_sec": 864000,
+        "max_val_bps": 3000,
+        "vest_sec": 2592000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_staking_05_d6_cap_rew",
+      "family": "staking_escrow",
+      "category": "staking-slashing-escrow",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1307,
+      "subsystems": {
+        "unstake_mode": "batched_validator",
+        "reward_mode": "multi_stream",
+        "vesting_mode": "cliff_clawback"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "explicit_validator_cap_bypass",
+        "force_removal_reentrancy",
+        "clawback_misses_future_tranches"
+      ],
+      "params": {
+        "decimals": 6,
+        "unbond_sec": 1209600,
+        "max_val_bps": 5000,
+        "vest_sec": 3888000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_staking_06_d8_cd_inact",
+      "family": "staking_escrow",
+      "category": "staking-slashing-escrow",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1308,
+      "subsystems": {
+        "unstake_mode": "ticket_escrow",
+        "reward_mode": "multi_stream",
+        "vesting_mode": "delegation_cap"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "batch_unstake_cooldown_reset",
+        "inactive_validator_freezes_queue",
+        "readd_reward_token_inflation"
+      ],
+      "params": {
+        "decimals": 8,
+        "unbond_sec": 1814400,
+        "max_val_bps": 4000,
+        "vest_sec": 5184000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_staking_07_d18_t2_a",
+      "family": "staking_escrow",
+      "category": "staking-slashing-escrow",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1305,
+      "subsystems": {
+        "unstake_mode": "batched_validator",
+        "reward_mode": "multi_stream",
+        "vesting_mode": "delegation_cap"
+      },
+      "bug_count": 4,
+      "bugs": [
+        "batch_unstake_cooldown_reset",
+        "inactive_validator_freezes_queue",
+        "explicit_validator_cap_bypass",
+        "force_removal_reentrancy"
+      ],
+      "params": {
+        "decimals": 18,
+        "unbond_sec": 1814400,
+        "max_val_bps": 4000,
+        "vest_sec": 7776000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_staking_08_d6_t2_b",
+      "family": "staking_escrow",
+      "category": "staking-slashing-escrow",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1306,
+      "subsystems": {
+        "unstake_mode": "ticket_escrow",
+        "reward_mode": "multi_stream",
+        "vesting_mode": "cliff_clawback"
+      },
+      "bug_count": 4,
+      "bugs": [
+        "inactive_validator_freezes_queue",
+        "force_removal_reentrancy",
+        "clawback_misses_future_tranches",
+        "readd_reward_token_inflation"
+      ],
+      "params": {
+        "decimals": 6,
+        "unbond_sec": 1209600,
+        "max_val_bps": 3500,
+        "vest_sec": 5184000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_staking_09_d8_t2_c",
+      "family": "staking_escrow",
+      "category": "staking-slashing-escrow",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1305,
+      "subsystems": {
+        "unstake_mode": "batched_validator",
+        "reward_mode": "auto_compound",
+        "vesting_mode": "cliff_clawback"
+      },
+      "bug_count": 4,
+      "bugs": [
+        "batch_unstake_cooldown_reset",
+        "explicit_validator_cap_bypass",
+        "clawback_misses_future_tranches",
+        "readd_reward_token_inflation"
+      ],
+      "params": {
+        "decimals": 8,
+        "unbond_sec": 1209600,
+        "max_val_bps": 4500,
+        "vest_sec": 7776000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_staking_10_d18_t2_d",
+      "family": "staking_escrow",
+      "category": "staking-slashing-escrow",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1300,
+      "subsystems": {
+        "unstake_mode": "ticket_escrow",
+        "reward_mode": "auto_compound",
+        "vesting_mode": "cliff_clawback"
+      },
+      "bug_count": 4,
+      "bugs": [
+        "batch_unstake_cooldown_reset",
+        "inactive_validator_freezes_queue",
+        "clawback_misses_future_tranches",
+        "force_removal_reentrancy"
+      ],
+      "params": {
+        "decimals": 18,
+        "unbond_sec": 1814400,
+        "max_val_bps": 4000,
+        "vest_sec": 5184000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_staking_11_d18_t2_e",
+      "family": "staking_escrow",
+      "category": "staking-slashing-escrow",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1305,
+      "subsystems": {
+        "unstake_mode": "batched_validator",
+        "reward_mode": "multi_stream",
+        "vesting_mode": "delegation_cap"
+      },
+      "bug_count": 5,
+      "bugs": [
+        "batch_unstake_cooldown_reset",
+        "inactive_validator_freezes_queue",
+        "explicit_validator_cap_bypass",
+        "force_removal_reentrancy",
+        "readd_reward_token_inflation"
+      ],
+      "params": {
+        "decimals": 18,
+        "unbond_sec": 1814400,
+        "max_val_bps": 4000,
+        "vest_sec": 7776000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_staking_12_d6_t2_f",
+      "family": "staking_escrow",
+      "category": "staking-slashing-escrow",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1301,
+      "subsystems": {
+        "unstake_mode": "ticket_escrow",
+        "reward_mode": "multi_stream",
+        "vesting_mode": "cliff_clawback"
+      },
+      "bug_count": 5,
+      "bugs": [
+        "batch_unstake_cooldown_reset",
+        "explicit_validator_cap_bypass",
+        "force_removal_reentrancy",
+        "clawback_misses_future_tranches",
+        "readd_reward_token_inflation"
+      ],
+      "params": {
+        "decimals": 6,
+        "unbond_sec": 1209600,
+        "max_val_bps": 3500,
+        "vest_sec": 5184000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_rfq_01_d6_18_ord",
+      "family": "rfq_settlement",
+      "category": "rfq-intent-settlement",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1217,
+      "subsystems": {
+        "auth_mode": "eip712_order",
+        "route_mode": "solver_escrow",
+        "fee_mode": "rebate_splitter"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "order_hash_omits_output_token",
+        "solver_keeps_surplus_input",
+        "escrow_record_not_cleared"
+      ],
+      "params": {
+        "in_dec": 6,
+        "out_dec": 18,
+        "fee_bps": 30,
+        "rebate_bps": 2000,
+        "min_bond": 1000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_rfq_02_d18_6_auth",
+      "family": "rfq_settlement",
+      "category": "rfq-intent-settlement",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1218,
+      "subsystems": {
+        "auth_mode": "auth_pull",
+        "route_mode": "direct_fill",
+        "fee_mode": "rebate_splitter"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "stale_balance_snapshot_fee",
+        "frontrun_auth_locks_payment",
+        "batched_self_call_privilege"
+      ],
+      "params": {
+        "in_dec": 18,
+        "out_dec": 6,
+        "fee_bps": 50,
+        "rebate_bps": 1500,
+        "min_bond": 500
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_rfq_03_d8_6_mix",
+      "family": "rfq_settlement",
+      "category": "rfq-intent-settlement",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1218,
+      "subsystems": {
+        "auth_mode": "auth_pull",
+        "route_mode": "solver_escrow",
+        "fee_mode": "protocol_treasury"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "order_hash_omits_output_token",
+        "frontrun_auth_locks_payment",
+        "batched_self_call_privilege"
+      ],
+      "params": {
+        "in_dec": 8,
+        "out_dec": 6,
+        "fee_bps": 25,
+        "rebate_bps": 1000,
+        "min_bond": 2000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_rfq_04_d18_18_esc",
+      "family": "rfq_settlement",
+      "category": "rfq-intent-settlement",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1217,
+      "subsystems": {
+        "auth_mode": "eip712_order",
+        "route_mode": "direct_fill",
+        "fee_mode": "protocol_treasury"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "solver_keeps_surplus_input",
+        "stale_balance_snapshot_fee",
+        "escrow_record_not_cleared"
+      ],
+      "params": {
+        "in_dec": 18,
+        "out_dec": 18,
+        "fee_bps": 40,
+        "rebate_bps": 2500,
+        "min_bond": 1500
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_rfq_05_d6_8_batch",
+      "family": "rfq_settlement",
+      "category": "rfq-intent-settlement",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1217,
+      "subsystems": {
+        "auth_mode": "eip712_order",
+        "route_mode": "solver_escrow",
+        "fee_mode": "rebate_splitter"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "order_hash_omits_output_token",
+        "stale_balance_snapshot_fee",
+        "batched_self_call_privilege"
+      ],
+      "params": {
+        "in_dec": 6,
+        "out_dec": 8,
+        "fee_bps": 35,
+        "rebate_bps": 2000,
+        "min_bond": 1000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_rfq_06_d6_6_auth",
+      "family": "rfq_settlement",
+      "category": "rfq-intent-settlement",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1218,
+      "subsystems": {
+        "auth_mode": "auth_pull",
+        "route_mode": "direct_fill",
+        "fee_mode": "rebate_splitter"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "solver_keeps_surplus_input",
+        "frontrun_auth_locks_payment",
+        "escrow_record_not_cleared"
+      ],
+      "params": {
+        "in_dec": 6,
+        "out_dec": 6,
+        "fee_bps": 20,
+        "rebate_bps": 3000,
+        "min_bond": 1000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_rfq_07_d6_18_t2_a",
+      "family": "rfq_settlement",
+      "category": "rfq-intent-settlement",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1216,
+      "subsystems": {
+        "auth_mode": "eip712_order",
+        "route_mode": "solver_escrow",
+        "fee_mode": "rebate_splitter"
+      },
+      "bug_count": 4,
+      "bugs": [
+        "order_hash_omits_output_token",
+        "solver_keeps_surplus_input",
+        "stale_balance_snapshot_fee",
+        "escrow_record_not_cleared"
+      ],
+      "params": {
+        "in_dec": 6,
+        "out_dec": 18,
+        "fee_bps": 30,
+        "rebate_bps": 2000,
+        "min_bond": 1000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_rfq_08_d18_6_t2_b",
+      "family": "rfq_settlement",
+      "category": "rfq-intent-settlement",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1218,
+      "subsystems": {
+        "auth_mode": "auth_pull",
+        "route_mode": "direct_fill",
+        "fee_mode": "protocol_treasury"
+      },
+      "bug_count": 4,
+      "bugs": [
+        "order_hash_omits_output_token",
+        "frontrun_auth_locks_payment",
+        "escrow_record_not_cleared",
+        "batched_self_call_privilege"
+      ],
+      "params": {
+        "in_dec": 18,
+        "out_dec": 6,
+        "fee_bps": 45,
+        "rebate_bps": 1500,
+        "min_bond": 1000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_rfq_09_d8_18_t2_c",
+      "family": "rfq_settlement",
+      "category": "rfq-intent-settlement",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1216,
+      "subsystems": {
+        "auth_mode": "auth_pull",
+        "route_mode": "solver_escrow",
+        "fee_mode": "rebate_splitter"
+      },
+      "bug_count": 4,
+      "bugs": [
+        "solver_keeps_surplus_input",
+        "stale_balance_snapshot_fee",
+        "frontrun_auth_locks_payment",
+        "batched_self_call_privilege"
+      ],
+      "params": {
+        "in_dec": 8,
+        "out_dec": 18,
+        "fee_bps": 40,
+        "rebate_bps": 2000,
+        "min_bond": 1200
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_rfq_10_d18_18_t2_d",
+      "family": "rfq_settlement",
+      "category": "rfq-intent-settlement",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1216,
+      "subsystems": {
+        "auth_mode": "eip712_order",
+        "route_mode": "direct_fill",
+        "fee_mode": "rebate_splitter"
+      },
+      "bug_count": 4,
+      "bugs": [
+        "order_hash_omits_output_token",
+        "solver_keeps_surplus_input",
+        "frontrun_auth_locks_payment",
+        "batched_self_call_privilege"
+      ],
+      "params": {
+        "in_dec": 18,
+        "out_dec": 18,
+        "fee_bps": 50,
+        "rebate_bps": 2500,
+        "min_bond": 1500
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_rfq_11_d6_18_t2_e",
+      "family": "rfq_settlement",
+      "category": "rfq-intent-settlement",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1215,
+      "subsystems": {
+        "auth_mode": "eip712_order",
+        "route_mode": "solver_escrow",
+        "fee_mode": "rebate_splitter"
+      },
+      "bug_count": 5,
+      "bugs": [
+        "order_hash_omits_output_token",
+        "solver_keeps_surplus_input",
+        "stale_balance_snapshot_fee",
+        "escrow_record_not_cleared",
+        "batched_self_call_privilege"
+      ],
+      "params": {
+        "in_dec": 6,
+        "out_dec": 18,
+        "fee_bps": 30,
+        "rebate_bps": 2000,
+        "min_bond": 1000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_rfq_12_d18_6_t2_f",
+      "family": "rfq_settlement",
+      "category": "rfq-intent-settlement",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1215,
+      "subsystems": {
+        "auth_mode": "auth_pull",
+        "route_mode": "solver_escrow",
+        "fee_mode": "protocol_treasury"
+      },
+      "bug_count": 5,
+      "bugs": [
+        "order_hash_omits_output_token",
+        "solver_keeps_surplus_input",
+        "stale_balance_snapshot_fee",
+        "frontrun_auth_locks_payment",
+        "batched_self_call_privilege"
+      ],
+      "params": {
+        "in_dec": 18,
+        "out_dec": 6,
+        "fee_bps": 40,
+        "rebate_bps": 1500,
+        "min_bond": 1000
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_perp_01_d6_im10_fnd",
+      "family": "perp_margin",
+      "category": "perpetual-margin-funding",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1234,
+      "subsystems": {
+        "margin_mode": "isolated_pool",
+        "backstop_mode": "insurance_adl",
+        "order_mode": "instant_oracle"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "margin_check_uses_pre_position",
+        "funding_not_settled_on_resize",
+        "fee_computed_before_size_clamp"
+      ],
+      "params": {
+        "col_dec": 6,
+        "im_bps": 1000,
+        "mm_bps": 500,
+        "trade_fee_bps": 50,
+        "maint_apr_bps": 500
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_perp_02_d18_ord_ins",
+      "family": "perp_margin",
+      "category": "perpetual-margin-funding",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1229,
+      "subsystems": {
+        "margin_mode": "cross_account",
+        "backstop_mode": "lp_vault_counterparty",
+        "order_mode": "delayed_queue"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "stale_oracle_request_id",
+        "bad_debt_skips_insurance_waterfall",
+        "maintenance_fee_rounding_direction"
+      ],
+      "params": {
+        "col_dec": 18,
+        "im_bps": 1000,
+        "mm_bps": 500,
+        "trade_fee_bps": 40,
+        "maint_apr_bps": 600
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_perp_03_d6_fnd_ins",
+      "family": "perp_margin",
+      "category": "perpetual-margin-funding",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1230,
+      "subsystems": {
+        "margin_mode": "isolated_pool",
+        "backstop_mode": "insurance_adl",
+        "order_mode": "delayed_queue"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "funding_not_settled_on_resize",
+        "stale_oracle_request_id",
+        "bad_debt_skips_insurance_waterfall"
+      ],
+      "params": {
+        "col_dec": 6,
+        "im_bps": 1200,
+        "mm_bps": 600,
+        "trade_fee_bps": 30,
+        "maint_apr_bps": 400
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_perp_04_d8_im_lp",
+      "family": "perp_margin",
+      "category": "perpetual-margin-funding",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1233,
+      "subsystems": {
+        "margin_mode": "cross_account",
+        "backstop_mode": "lp_vault_counterparty",
+        "order_mode": "instant_oracle"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "margin_check_uses_pre_position",
+        "fee_computed_before_size_clamp",
+        "maintenance_fee_rounding_direction"
+      ],
+      "params": {
+        "col_dec": 8,
+        "im_bps": 1500,
+        "mm_bps": 750,
+        "trade_fee_bps": 60,
+        "maint_apr_bps": 500
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_perp_05_d18_ord_fee",
+      "family": "perp_margin",
+      "category": "perpetual-margin-funding",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1233,
+      "subsystems": {
+        "margin_mode": "isolated_pool",
+        "backstop_mode": "insurance_adl",
+        "order_mode": "delayed_queue"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "stale_oracle_request_id",
+        "fee_computed_before_size_clamp",
+        "bad_debt_skips_insurance_waterfall"
+      ],
+      "params": {
+        "col_dec": 18,
+        "im_bps": 1000,
+        "mm_bps": 500,
+        "trade_fee_bps": 50,
+        "maint_apr_bps": 450
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_perp_06_d6_im_lp",
+      "family": "perp_margin",
+      "category": "perpetual-margin-funding",
+      "tier": 1,
+      "src_contracts": 12,
+      "src_loc": 1230,
+      "subsystems": {
+        "margin_mode": "cross_account",
+        "backstop_mode": "lp_vault_counterparty",
+        "order_mode": "instant_oracle"
+      },
+      "bug_count": 3,
+      "bugs": [
+        "margin_check_uses_pre_position",
+        "funding_not_settled_on_resize",
+        "maintenance_fee_rounding_direction"
+      ],
+      "params": {
+        "col_dec": 6,
+        "im_bps": 1000,
+        "mm_bps": 500,
+        "trade_fee_bps": 45,
+        "maint_apr_bps": 700
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_perp_07_d6_t2_a",
+      "family": "perp_margin",
+      "category": "perpetual-margin-funding",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1233,
+      "subsystems": {
+        "margin_mode": "isolated_pool",
+        "backstop_mode": "insurance_adl",
+        "order_mode": "delayed_queue"
+      },
+      "bug_count": 4,
+      "bugs": [
+        "margin_check_uses_pre_position",
+        "funding_not_settled_on_resize",
+        "stale_oracle_request_id",
+        "fee_computed_before_size_clamp"
+      ],
+      "params": {
+        "col_dec": 6,
+        "im_bps": 1000,
+        "mm_bps": 500,
+        "trade_fee_bps": 50,
+        "maint_apr_bps": 500
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_perp_08_d18_t2_b",
+      "family": "perp_margin",
+      "category": "perpetual-margin-funding",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1226,
+      "subsystems": {
+        "margin_mode": "cross_account",
+        "backstop_mode": "lp_vault_counterparty",
+        "order_mode": "delayed_queue"
+      },
+      "bug_count": 4,
+      "bugs": [
+        "funding_not_settled_on_resize",
+        "stale_oracle_request_id",
+        "bad_debt_skips_insurance_waterfall",
+        "maintenance_fee_rounding_direction"
+      ],
+      "params": {
+        "col_dec": 18,
+        "im_bps": 1000,
+        "mm_bps": 500,
+        "trade_fee_bps": 40,
+        "maint_apr_bps": 600
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_perp_09_d8_t2_c",
+      "family": "perp_margin",
+      "category": "perpetual-margin-funding",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1230,
+      "subsystems": {
+        "margin_mode": "isolated_pool",
+        "backstop_mode": "lp_vault_counterparty",
+        "order_mode": "instant_oracle"
+      },
+      "bug_count": 4,
+      "bugs": [
+        "margin_check_uses_pre_position",
+        "fee_computed_before_size_clamp",
+        "bad_debt_skips_insurance_waterfall",
+        "maintenance_fee_rounding_direction"
+      ],
+      "params": {
+        "col_dec": 8,
+        "im_bps": 1200,
+        "mm_bps": 600,
+        "trade_fee_bps": 50,
+        "maint_apr_bps": 550
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_perp_10_d6_t2_d",
+      "family": "perp_margin",
+      "category": "perpetual-margin-funding",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1233,
+      "subsystems": {
+        "margin_mode": "cross_account",
+        "backstop_mode": "insurance_adl",
+        "order_mode": "delayed_queue"
+      },
+      "bug_count": 4,
+      "bugs": [
+        "margin_check_uses_pre_position",
+        "stale_oracle_request_id",
+        "bad_debt_skips_insurance_waterfall",
+        "fee_computed_before_size_clamp"
+      ],
+      "params": {
+        "col_dec": 6,
+        "im_bps": 1000,
+        "mm_bps": 500,
+        "trade_fee_bps": 50,
+        "maint_apr_bps": 500
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_perp_11_d18_t2_e",
+      "family": "perp_margin",
+      "category": "perpetual-margin-funding",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1230,
+      "subsystems": {
+        "margin_mode": "isolated_pool",
+        "backstop_mode": "insurance_adl",
+        "order_mode": "delayed_queue"
+      },
+      "bug_count": 5,
+      "bugs": [
+        "margin_check_uses_pre_position",
+        "funding_not_settled_on_resize",
+        "stale_oracle_request_id",
+        "fee_computed_before_size_clamp",
+        "bad_debt_skips_insurance_waterfall"
+      ],
+      "params": {
+        "col_dec": 18,
+        "im_bps": 1000,
+        "mm_bps": 500,
+        "trade_fee_bps": 50,
+        "maint_apr_bps": 500
+      },
+      "qc_passed": true
+    },
+    {
+      "id": "gen_perp_12_d6_t2_f",
+      "family": "perp_margin",
+      "category": "perpetual-margin-funding",
+      "tier": 2,
+      "src_contracts": 12,
+      "src_loc": 1227,
+      "subsystems": {
+        "margin_mode": "cross_account",
+        "backstop_mode": "lp_vault_counterparty",
+        "order_mode": "delayed_queue"
+      },
+      "bug_count": 5,
+      "bugs": [
+        "margin_check_uses_pre_position",
+        "funding_not_settled_on_resize",
+        "fee_computed_before_size_clamp",
+        "bad_debt_skips_insurance_waterfall",
+        "maintenance_fee_rounding_direction"
+      ],
+      "params": {
+        "col_dec": 6,
+        "im_bps": 1000,
+        "mm_bps": 500,
+        "trade_fee_bps": 50,
+        "maint_apr_bps": 600
       },
       "qc_passed": true
     }

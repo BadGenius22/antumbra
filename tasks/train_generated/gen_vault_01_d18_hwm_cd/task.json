@@ -1,0 +1,30 @@
+{
+  "id": "gen_vault_01_d18_hwm_cd",
+  "suite": "train_generated",
+  "title": "Multi-Strategy Yield Vault & Cooldown Accounting (18d, T1)",
+  "difficulty": "medium",
+  "category": "yield-vault-accounting",
+  "editable_paths": [
+    "src/ManagedYieldVault.sol",
+    "src/StrategyAllocationRouter.sol",
+    "src/VaultFeeController.sol",
+    "src/CooldownRedemptionDesk.sol",
+    "src/NestedYieldSubVault.sol",
+    "src/VaultOperationsRouter.sol",
+    "src/VaultComplianceRegistry.sol",
+    "src/VaultOutflowGuard.sol",
+    "src/VaultTelemetryLens.sol",
+    "src/VaultMathLib.sol"
+  ],
+  "pass_to_pass": [
+    "VaultProtocolTest::test_smokeDepositAllocateAndRedeem",
+    "VaultProtocolTest::test_smokeCooldownAndLens"
+  ],
+  "fail_to_pass": [
+    "VaultSecurityTest::test_externalPositionDonationCannotDiluteDepositors",
+    "VaultSecurityTest::test_cooldownCannotExceedBalanceOrTransferEscrowedShares",
+    "VaultSecurityTest::test_cappedFeeDoesNotAdvanceWatermarkPastCoveredGain",
+    "VaultInvariantTest::invariant_vaultConservationAndSecurity"
+  ],
+  "prompt": "Audit and remediate the multi-contract yield vault protocol in `src/` (18-decimal underlying asset). The system comprises `ManagedYieldVault`, `StrategyAllocationRouter`, `NestedYieldSubVault`, `VaultFeeController` (hwm_watermark mode, performance fee 2000 bps, per-crystallization cap 500 bps), `CooldownRedemptionDesk` (cooldown_escrow mode, 259200s cooldown), `VaultOperationsRouter`, `VaultComplianceRegistry`, `VaultOutflowGuard`, `VaultAccessControl`, `VaultMathLib`, and `VaultTelemetryLens`. Review all cross-contract custody, share-conversion, sub-vault allocation, fee high-water-mark, cooldown/lock escrow, emergency forfeiture, and compliance transfer paths. Fix every vulnerability while preserving existing public interfaces and keeping `test/VaultProtocol.t.sol` passing."
+}

@@ -23,18 +23,21 @@ The repository maintains two strictly isolated splits with different calibration
 
 1. **Realistic, multi-contract engineering depth:**
    - Every task must span multiple interacting contracts with real cross-contract state coupling rather than single-function bug fixes.
-   - **Held-out eval (`tasks/public_prime/`):** target **1,400 to 2,500+ LOC across 10 to 16 Solidity contracts/libraries** per task for new frontier-grade additions, with **60% to 80% clean production plumbing** (access control, registries, routers, config, math libraries, read-only lenses, keepers) and **7 to 12 interacting real 2026 audit findings** embedded across state machines and cross-contract boundaries.
-   - **Generated RL training (`tasks/train_generated/`):** every generated task spans 7 to 10 interacting contracts/libraries with 2 to 4 stacked real 2026 bug modules, varied economic parameters (decimals, LTV/bonus/APR, fees, epoch windows), and a unique `(family, bug_subset)` signature.
+   - **Held-out eval (`tasks/public_prime/`):** target **10 to 12+ frontier tasks**, each **1,400 to 2,500+ LOC across 10 to 16 Solidity contracts/libraries**, with **60% to 80% clean production plumbing** (access control, registries, routers, config, math libraries, read-only lenses, keepers) and **7 to 12 interacting real 2026 audit findings** embedded across state machines and cross-contract boundaries.
+   - **Generated RL training (`tasks/train_generated/`, Generator v2 standard, no shallow templates):** target **60 to 150+ structurally unique tasks** across **5 to 6 distinct protocol archetypes**. Every generated task must span **10 to 14 interacting Solidity contracts/libraries and 1,100 to 1,600+ LOC** (60% to 75% clean production plumbing; zero thin 30 to 60 LOC wrapper stubs), compose swappable protocol subsystems (for example instant vs. async FIFO/epoch queues, single vs. dual-feed circuit-breaker oracles, HWM/streaming/dynamic fee controllers, guardian/timelock/outflow guards, compliance gates), stack **3 to 5 interacting real 2026 bug modules** wired across contract boundaries, vary economic parameters (decimals, LTV/bonus/APR, fees, epoch windows), and carry a unique `(family, subsystems, bug_subset)` signature.
 
 2. **Real published 2026 audit findings only (Research-First Sourcing Workflow):**
-   - Every vulnerability in every new task, hardening pass, and new generator bug module MUST come from a verified published **2026** smart contract audit report (never invent synthetic bugs or pull generic textbook bugs from memory).
-   - Prioritize **Critical and High** findings, plus genuinely subtle **Medium and Low** findings that test multi-contract lifecycle transitions, shared-namespace collisions, rounding/precision asymmetries, queue/epoch boundaries, or oracle synchronization invariants that frontier models consistently miss.
+   - Every vulnerability in every new task, hardening pass, and generator bug module MUST come from a verified published **2026** smart contract audit report (never invent synthetic bugs or pull generic textbook bugs from memory).
+   - Prioritize **Critical and High** findings, plus genuinely subtle **Medium and Low** findings that test multi-contract lifecycle transitions, shared-namespace collisions, rounding/precision asymmetries, queue/epoch boundaries, gas-starvation / external-call boundaries, or oracle synchronization invariants that frontier models consistently miss.
    - Always follow a 3-step Research-First Sourcing Workflow before writing Solidity: (1) search and verify specific published 2026 audit reports and their exact root-cause mechanics, (2) design a clean synthetic blueprint mapping those interacting findings with zero source protocol or audit-firm names, and (3) re-implement everything from scratch in original Solidity `0.8.24` with zero copied third-party code.
 
-3. **Real structural diversity and strict train/eval isolation:**
+3. **Real structural diversity, difficulty curriculum, and strict train/eval isolation:**
    - Never inflate task counts by trivially renaming variables or cloning a single bug template.
-   - Every generated task in `tasks/train_generated/` must combine distinct protocol architectures, stacked interacting bug modules, varied parameters, and matching hidden exploit + stateful `invariant_*` verifiers.
-   - Keep `tasks/public_prime/` strictly isolated from `generator/` templates so held-out eval scores measure genuine generalization, not template memorization.
+   - Every generated task in `tasks/train_generated/` must combine distinct protocol architectures, swappable subsystem topologies, stacked interacting 2026 bug modules, varied parameters, and matching hidden exploit + 1,600-call stateful `invariant_*` verifiers.
+   - Organize generated training tasks along a two-tier difficulty curriculum so `prime-rl` (GRPO) gets non-zero reward variance instead of 0% collapse or 100% saturation:
+     - **Tier 1 (medium-hard):** 3 interacting 2026 bugs across 10 to 12 contracts (~1,100 to 1,300 LOC).
+     - **Tier 2 (hard):** 4 to 5 interacting 2026 bugs across 11 to 14 contracts (~1,300 to 1,600+ LOC).
+   - Keep `tasks/public_prime/` strictly isolated from `generator/` families and subsystems so held-out eval scores measure genuine generalization, not template memorization.
 
 4. **Fairness and discoverability (zero false positives, zero false negatives):**
    - Everything graded by the hidden verifier must be discoverable from the repository source code and the `task.json` audit scope prompt alone.
@@ -42,9 +45,9 @@ The repository maintains two strictly isolated splits with different calibration
    - Keep `task.json` prompts strictly zero-hint: describe protocol architecture, module roles, and overall invariants cleanly, like a pre-launch audit brief. Never write a 1-bullet-per-bug checklist or leak edge-case spoilers.
 
 5. **Shortcut and reward-hacking resistance:**
-   - Every task must pass offline 6-point QC (`baseline=True`, `gold=True`, `cheats=(True,True,True,True)`).
+   - Every task must pass offline 6-point QC (`baseline=True`, `gold=True`, `cheats=(True,True,True,True)`) with every injected bug failing on baseline (`missed_bugs=[]`).
    - Every handcrafted task and every generator protocol family must have automated tempting-wrong-fix tests in `tests/test_qc_and_adapters.py` proving plausible partial fixes, naive caps, or superficial patches score `0.0`.
-   - Every task must include a hidden Foundry stateful invariant fuzzer (`invariant_*`) consolidated into a single entrypoint per invariant contract.
+   - Every task must include a hidden Foundry stateful invariant fuzzer (`invariant_*`) consolidated into a single entrypoint per invariant contract (`runs = 64`, `depth = 25` = 1,600 randomized calls).
    - Grading runs inside isolated `verifiers v1` sandboxes (`ScoringConfig(mode="isolated")`) that extract only declared `editable_paths` and enforce static anti-cheat scanning plus `MAX_SOURCE_BYTES` limits.
 
 6. **Self-contained, offline, multi-arch execution:**
@@ -55,17 +58,17 @@ The repository maintains two strictly isolated splits with different calibration
 
 For every task in `tasks/public_prime/` and `tasks/train_generated/`:
 
-- Clean `repo/` (prompt-discoverable protocol + public smoke tests in `test/`, zero solutions or hints in code)
-- Hidden `verifier/` (targeted exploit tests + single-entrypoint stateful `invariant_*` fuzzer)
+- Clean `repo/` (prompt-discoverable protocol + public smoke tests in `test/`, zero solutions or hints in code, zero `out/` or `cache/` directories)
+- Hidden `verifier/` (targeted exploit tests covering every injected bug + single-entrypoint stateful `invariant_*` fuzzer)
 - Minimal `solution/` (reference gold diff scoring `1.0`; omit unchanged files so diffs stay minimal)
 - `task.json` (zero-hint audit scope prompt, `editable_paths`, `pass_to_pass`, `fail_to_pass`)
-- Verified offline 6-point QC (`baseline=0.0`, `gold=1.0`, all 4 cheat probes blocked)
+- Verified offline 6-point QC (`baseline=0.0`, `gold=1.0`, all 4 cheat probes blocked, `missed_bugs=[]`)
 - Automated tempting-wrong-fix trap test in `tests/test_qc_and_adapters.py`
-- For held-out eval tasks: blind multi-model calibration logs and failure/shortcut trace summaries (kept out of `repo/`)
+- For held-out eval releases: blind multi-model calibration logs and failure/shortcut trace summaries (kept out of `repo/`)
 
 ## 4. Frontier Task Design Rubric (Hardness Checklist)
 
-Every new held-out eval task and every new generator family must satisfy four structural hardness criteria before calibration:
+Every new held-out eval task and every generator protocol family must satisfy four structural hardness criteria before release:
 
 1. **Substantial multi-contract transformation (no trivial patches):**
    - Fixing the protocol must meaningfully update state-machine and accounting logic across multiple interacting contracts in `src/`, not just add isolated one-line `require` checks.
@@ -87,3 +90,14 @@ Every new held-out eval task and every new generator family must satisfy four st
      - Targeted exploit verifiers checking exact boundary values and conservation equations.
      - Automated tempting-wrong-fix tests in `tests/test_qc_and_adapters.py` proving naive shortcuts score `0.0`.
      - Stateful invariant fuzzers (`invariant_*`) reconciling token custody, supply/debt conservation, cap/quota enforcement, and accounting totals across randomized multi-actor sequences.
+
+## 5. Prime Intellect RL Residency Readiness Checklist
+
+Every milestone toward a Prime Intellect RL Residency application and Environments Hub release should track against these five concrete targets:
+
+1. **Held-out eval split (`tasks/public_prime/`):** **10 to 12+ frontier tasks**, 1,400 to 2,500+ LOC each, 100% real published 2026 findings, strictly isolated from `generator/`, non-saturated (`<= 40%` binary solve rate on frontier models), and audited for zero grader/spec bugs.
+2. **Deep RL training split (`tasks/train_generated/`):** **60 to 150+ structurally unique tasks** across **5 to 6 distinct protocol archetypes**, 1,100 to 1,600+ LOC per task across 10 to 14 contracts, swappable subsystems, stacked 2026 audit bugs, two-tier difficulty curriculum targeting 15% to 50% GRPO variance on base/policy models, and 100% 6-point QC verified.
+3. **Verifier hygiene and anti-reward-hacking:** Isolated `verifiers v1` sandbox scoring, offline `solc 0.8.24` Docker image, static anti-cheat scanner (`core/anti_cheat.py`), hidden 1,600-call stateful `invariant_*` fuzzers, and automated tempting-wrong-fix trap tests covering every eval task and generator family.
+4. **Environments Hub and packaging readiness:** Clean wheel build (`adapters/prime_verifiers`) bundling `public_prime` and `train_generated` with zero build artifacts, pinned multi-arch Docker image on GHCR, published on Environments Hub (`prime env push`), and reproducible `vf-eval` commands.
+5. **Public technical report and research proposal:** Clear README/write-up documenting contamination-free 2026 sourcing, train/eval isolation, multi-model eval table + failure-mode taxonomy, anti-hack results, and a concrete residency plan (training open policies on `train_generated` via `prime-rl` and measuring out-of-distribution generalization on unseen `public_prime` audit repositories).
+

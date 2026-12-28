@@ -633,52 +633,84 @@ def _grade_generated_with_overrides(task_id: str, overrides: dict[str, str]):
 def test_generator_structural_uniqueness_and_eval_isolation() -> None:
     import json
     from generator.cli import collect_bundles
+    from generator.spec import count_src_metrics
 
     bundles = collect_bundles()
-    assert len(bundles) == 30
+    assert len(bundles) == 60
 
-    signatures = {(b.variant.family, tuple(sorted(b.variant.bugs))) for b in bundles}
-    assert len(signatures) == 30, "Generator must never emit duplicate (family, bug_subset) clones"
-    assert all(len(b.variant.bugs) >= 2 for b in bundles)
+    families = {b.variant.family for b in bundles}
+    assert families == {"vault_yield", "lending_pool", "staking_escrow", "rfq_settlement", "perp_margin"}
+    assert {b.variant.tier for b in bundles} == {1, 2}
+
+    signatures = {
+        (b.variant.family, tuple(sorted(b.variant.subsystems.items())), tuple(sorted(b.variant.bugs)))
+        for b in bundles
+    }
+    assert len(signatures) == 60, "Generator must never emit duplicate (family, subsystems, bug_subset) clones"
+    assert all(len(b.variant.bugs) >= 3 for b in bundles)
+
+    for b in bundles:
+        src_contracts, src_loc = count_src_metrics(b.repo_files)
+        assert src_contracts >= 10, f"{b.variant.task_id} has only {src_contracts} src contracts"
+        assert src_loc >= 1050, f"{b.variant.task_id} has only {src_loc} src LOC"
+        assert "\u2014" not in b.prompt
+        assert "via_ir" not in b.repo_files.get("foundry.toml", "")
 
     eval_ids = {t.id for t in discover_tasks(TASKS_ROOT, suite="public_prime")}
     train_ids = {t.id for t in discover_tasks(TASKS_ROOT, suite="train_generated")}
-    assert len(train_ids) == 30
+    assert len(train_ids) == 60
     assert eval_ids.isdisjoint(train_ids)
 
     manifest = json.loads((TASKS_ROOT / "train_generated" / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["task_count"] == 30
+    assert manifest["generator_version"] == "2.0"
+    assert manifest["task_count"] == 60
     assert manifest["verified"] is True
+    assert all(t["src_contracts"] >= 10 and t["src_loc"] >= 1050 for t in manifest["tasks"])
 
 
 def test_generated_families_reject_tempting_wrong_fixes() -> None:
-    # 1. vault_yield: adding only `require(shares > 0)` without fixing raw-balance/virtual-offset inflation must fail.
-    vault_id = "gen_vault_01_d18_f1000"
+    # 1. vault_yield: adding only a balance check in startCooldown() without escrowing shares must fail.
+    vault_id = "gen_vault_01_d18_hwm_cd"
     vault_spec = TaskSpec.from_dir(TASKS_ROOT / "train_generated" / vault_id)
-    naive_vault = (vault_spec.repo_dir / "src" / "ManagedYieldVault.sol").read_text(encoding="utf-8").replace(
-        "shares = previewDeposit(assets);",
-        'shares = previewDeposit(assets);\n        require(shares > 0, "ZERO_SHARES");',
+    naive_cooldown = (vault_spec.repo_dir / "src" / "CooldownRedemptionDesk.sol").read_text(encoding="utf-8").replace(
+        'require(shares > 0, "ZERO_SHARES");',
+        'require(shares > 0, "ZERO_SHARES");\n        require(vault.balanceOf(msg.sender) >= shares, "EXCEEDS_SHARE_BALANCE");',
     )
-    rep_vault = _grade_generated_with_overrides(vault_id, {"src/ManagedYieldVault.sol": naive_vault})
-    assert rep_vault.reward == 0.0, f"Naive ZERO_SHARES vault fix should fail: {rep_vault.to_dict()}"
+    rep_vault = _grade_generated_with_overrides(vault_id, {"src/CooldownRedemptionDesk.sol": naive_cooldown})
+    assert rep_vault.reward == 0.0, f"Naive balance-check-without-escrow cooldown fix should fail: {rep_vault.to_dict()}"
 
-    # 2. lending_pool: fixing decimals/liquidation while leaving withdrawCollateral without accrueInterest must fail.
-    lend_id = "gen_lending_01_c18d6_ltv7500"
+    # 2. lending_pool: fixing pause/liquidation while leaving OracleHeartbeatAdapter timestamp substitution must fail.
+    lend_id = "gen_lending_01_c18d6_hb"
     lend_spec = TaskSpec.from_dir(TASKS_ROOT / "train_generated" / lend_id)
-    gold_lend = (lend_spec.solution_dir / "src" / "LendingMarket.sol").read_text(encoding="utf-8")
-    partial_lend = gold_lend.replace(
-        "    function withdrawCollateral(uint256 amount) external {\n        accrueInterest();\n",
-        "    function withdrawCollateral(uint256 amount) external {\n",
-    )
-    rep_lend = _grade_generated_with_overrides(lend_id, {"src/LendingMarket.sol": partial_lend})
-    assert rep_lend.reward == 0.0, f"Partial lending fix omitting withdrawCollateral accrual should fail: {rep_lend.to_dict()}"
+    buggy_oracle = (lend_spec.repo_dir / "src" / "OracleHeartbeatAdapter.sol").read_text(encoding="utf-8")
+    rep_lend = _grade_generated_with_overrides(lend_id, {"src/OracleHeartbeatAdapter.sol": buggy_oracle})
+    assert rep_lend.reward == 0.0, f"Unfixed OracleHeartbeatAdapter timestamp substitution should fail: {rep_lend.to_dict()}"
 
-    # 3. staking_escrow: fixing StakingVault while leaving StakingRouter trapping stake/rewards must fail.
-    stake_id = "gen_staking_10_d18_w28d"
+    # 3. staking_escrow: fixing reentrancy/rewards while leaving VestingStakeEscrow clawback omitting future tranches must fail.
+    stake_id = "gen_staking_02_d6_reent_cb"
     stake_spec = TaskSpec.from_dir(TASKS_ROOT / "train_generated" / stake_id)
-    buggy_router = (stake_spec.repo_dir / "src" / "StakingRouter.sol").read_text(encoding="utf-8")
-    rep_stake = _grade_generated_with_overrides(stake_id, {"src/StakingRouter.sol": buggy_router})
-    assert rep_stake.reward == 0.0, f"Unfixed StakingRouter should fail: {rep_stake.to_dict()}"
+    buggy_vesting = (stake_spec.repo_dir / "src" / "VestingStakeEscrow.sol").read_text(encoding="utf-8")
+    rep_stake = _grade_generated_with_overrides(stake_id, {"src/VestingStakeEscrow.sol": buggy_vesting})
+    assert rep_stake.reward == 0.0, f"Unfixed VestingStakeEscrow clawback should fail: {rep_stake.to_dict()}"
+
+    # 4. rfq_settlement: fixing solver surplus/escrow while leaving OrderDigestVerifier omitting outputToken must fail.
+    rfq_id = "gen_rfq_01_d6_18_ord"
+    rfq_spec = TaskSpec.from_dir(TASKS_ROOT / "train_generated" / rfq_id)
+    buggy_digest = (rfq_spec.repo_dir / "src" / "OrderDigestVerifier.sol").read_text(encoding="utf-8")
+    rep_rfq = _grade_generated_with_overrides(rfq_id, {"src/OrderDigestVerifier.sol": buggy_digest})
+    assert rep_rfq.reward == 0.0, f"Unfixed OrderDigestVerifier omitting outputToken should fail: {rep_rfq.to_dict()}"
+
+    # 5. perp_margin: fixing initial margin and close-fee clamping while skipping funding settlement on resize must fail.
+    perp_id = "gen_perp_01_d6_im10_fnd"
+    perp_spec = TaskSpec.from_dir(TASKS_ROOT / "train_generated" / perp_id)
+    gold_ch = (perp_spec.solution_dir / "src" / "PerpClearingHouse.sol").read_text(encoding="utf-8")
+    partial_ch = gold_ch.replace(
+        "        if (pos.size18 != 0) {\n            _applyFunding(trader, pos, cumFunding);\n        }\n        pos.entryFundingIndex = cumFunding;",
+        "        pos.entryFundingIndex = cumFunding;",
+    )
+    assert partial_ch != gold_ch
+    rep_perp = _grade_generated_with_overrides(perp_id, {"src/PerpClearingHouse.sol": partial_ch})
+    assert rep_perp.reward == 0.0, f"Partial PerpClearingHouse omitting resize funding settlement should fail: {rep_perp.to_dict()}"
 
 
 @pytest.mark.asyncio
@@ -693,12 +725,18 @@ async def test_prime_adapter_train_and_all_splits(monkeypatch: pytest.MonkeyPatc
     train_tasks = mod.DefiAuditTaskset(mod.DefiAuditTasksetConfig(split="train")).load()
     all_tasks = mod.DefiAuditTaskset(mod.DefiAuditTasksetConfig(split="all")).load()
 
-    assert len(train_tasks) == 30
-    assert len(all_tasks) == 36
+    assert len(train_tasks) == 60
+    assert len(all_tasks) == 66
 
-    # Spot-check 1 task per generated family end-to-end through the isolated Prime adapter.
+    # Spot-check 1 task from each of the 5 generated families end-to-end through the isolated Prime adapter.
     by_id = {t.data.task_id: t for t in train_tasks}
-    for tid in ("gen_vault_01_d18_f1000", "gen_lending_01_c18d6_ltv7500", "gen_staking_10_d18_w28d"):
+    for tid in (
+        "gen_vault_01_d18_hwm_cd",
+        "gen_lending_01_c18d6_hb",
+        "gen_staking_02_d6_reent_cb",
+        "gen_rfq_01_d6_18_ord",
+        "gen_perp_01_d6_im10_fnd",
+    ):
         task = by_id[tid]
         with tempfile.TemporaryDirectory(prefix="prime-train-base-") as tmp:
             rt = _LocalForgeRuntime(Path(tmp))
@@ -709,4 +747,5 @@ async def test_prime_adapter_train_and_all_splits(monkeypatch: pytest.MonkeyPatc
             rt = _LocalForgeRuntime(Path(tmp))
             await task.setup(rt)
             assert await task.validate(rt) is True
+
 

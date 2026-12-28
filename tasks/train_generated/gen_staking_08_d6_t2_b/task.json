@@ -1,0 +1,31 @@
+{
+  "id": "gen_staking_08_d6_t2_b",
+  "suite": "train_generated",
+  "title": "Delegated Liquid Staking, Unbonding & Vesting Escrow (6d, T2)",
+  "difficulty": "hard",
+  "category": "staking-slashing-escrow",
+  "editable_paths": [
+    "src/LiquidStakingVault.sol",
+    "src/ValidatorSetRegistry.sol",
+    "src/MultiRewardDistributor.sol",
+    "src/VestingStakeEscrow.sol",
+    "src/UnderlyingValidatorPool.sol",
+    "src/StakingDelegationRouter.sol",
+    "src/StakingComplianceRegistry.sol",
+    "src/StakingOutflowGuard.sol",
+    "src/StakingTelemetryLens.sol",
+    "src/StakingMathLib.sol"
+  ],
+  "pass_to_pass": [
+    "StakingProtocolTest::test_smokeStakeUnbondAndClaim",
+    "StakingProtocolTest::test_smokeVestingAndLens"
+  ],
+  "fail_to_pass": [
+    "StakingSecurityTest::test_deactivatedNonSlashedValidatorStillUnbondsQueue",
+    "StakingSecurityTest::test_forceRemoveDelegatorBlocksReentrantDrain",
+    "StakingSecurityTest::test_clawbackHaltsAllFutureVestingTranches",
+    "StakingSecurityTest::test_readdingRewardTokenCannotInflateOrDoubleCountRewards",
+    "StakingInvariantTest::invariant_stakingCustodyAndAccounting"
+  ],
+  "prompt": "Audit and remediate the delegated liquid staking and vesting protocol in `src/` (6-decimal staking asset). The architecture spans `LiquidStakingVault`, `UnderlyingValidatorPool` (1209600s cooldown), `ValidatorSetRegistry` (max validator share 3500 bps), `MultiRewardDistributor` (multi_stream mode), `VestingStakeEscrow` (cliff_clawback mode, 5184000s vesting), `StakingDelegationRouter`, `StakingComplianceRegistry`, `StakingOutflowGuard`, `StakingAccessControl`, `StakingMathLib`, and `StakingTelemetryLens`. Audit validator concentration caps, batched unbonding cooldown coordination, inactive-validator queue liveness, forced-removal reentrancy safety, vesting clawback schedules, and reward-token lifecycle transitions. Fix all security issues while preserving existing public interfaces and keeping `test/StakingProtocol.t.sol` passing."
+}

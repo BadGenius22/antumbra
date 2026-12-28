@@ -1,0 +1,30 @@
+{
+  "id": "gen_perp_09_d8_t2_c",
+  "suite": "train_generated",
+  "title": "Perpetual Margin, Funding & Insurance Clearinghouse (8d, T2)",
+  "difficulty": "hard",
+  "category": "perpetual-margin-funding",
+  "editable_paths": [
+    "src/PerpClearingHouse.sol",
+    "src/MarginRiskValidator.sol",
+    "src/BackstopLiquidityVault.sol",
+    "src/FundingRateTracker.sol",
+    "src/MarkPriceOracleGuard.sol",
+    "src/InsuranceFundBackstop.sol",
+    "src/PerpComplianceRegistry.sol",
+    "src/PerpTelemetryLens.sol",
+    "src/PerpMathLib.sol"
+  ],
+  "pass_to_pass": [
+    "PerpProtocolTest::test_smokeOpenCloseAndWithdraw",
+    "PerpProtocolTest::test_smokeLpVaultAndLens"
+  ],
+  "fail_to_pass": [
+    "PerpSecurityTest::test_initialMarginCheckMustUsePostTradePositionSize",
+    "PerpSecurityTest::test_closingFeeUsesClampedPositionSizeNotRawInput",
+    "PerpSecurityTest::test_bankruptLiquidationPullsDeficitFromInsuranceFund",
+    "PerpSecurityTest::test_lpVaultProtectsReservedTraderPnlAndBoundsMaintenanceFee",
+    "PerpInvariantTest::invariant_perpMarginAndBackstopSolvency"
+  ],
+  "prompt": "Audit and remediate the oracle-settled perpetual margin clearinghouse in `src/` (8-decimal collateral). The protocol spans `PerpClearingHouse` (isolated_pool mode, instant_oracle order flow, trading fee 50 bps), `MarginRiskValidator` (initial margin 1200 bps, maintenance margin 600 bps), `FundingRateTracker`, `MarkPriceOracleGuard`, `InsuranceFundBackstop`, `BackstopLiquidityVault` (lp_vault_counterparty mode, maintenance APR 550 bps), `PerpComplianceRegistry`, `PerpAccessControl`, `PerpMathLib`, and `PerpTelemetryLens`. Review post-trade margin solvency checks, funding accrual settlement across position resizes, delayed-order oracle freshness, clamped-size close fee accounting, bankrupt liquidation insurance-waterfall recovery, and LP vault reserved-PnL / fee bounds. Fix all vulnerabilities while preserving existing public interfaces and keeping `test/PerpProtocol.t.sol` passing."
+}

@@ -1,0 +1,30 @@
+{
+  "id": "gen_rfq_09_d8_18_t2_c",
+  "suite": "train_generated",
+  "title": "RFQ Intent Settlement, Escrow & Fee Splitter (8/18d, T2)",
+  "difficulty": "hard",
+  "category": "rfq-intent-settlement",
+  "editable_paths": [
+    "src/IntentSettlementEngine.sol",
+    "src/OrderDigestVerifier.sol",
+    "src/MakerEscrowBook.sol",
+    "src/FeeSplitterGateway.sol",
+    "src/SolverRegistryEscrow.sol",
+    "src/SettlementComplianceRegistry.sol",
+    "src/SettlementOutflowGuard.sol",
+    "src/SettlementTelemetryLens.sol",
+    "src/SettlementMathLib.sol"
+  ],
+  "pass_to_pass": [
+    "SettlementProtocolTest::test_smokeSignedOrderFillAndLens",
+    "SettlementProtocolTest::test_smokeEscrowCreateAndCancel"
+  ],
+  "fail_to_pass": [
+    "SettlementSecurityTest::test_solverCannotPocketUnspentMakerInput",
+    "SettlementSecurityTest::test_preExistingEngineBalanceCannotCountAsSwapOutput",
+    "SettlementSecurityTest::test_frontrunAuthorizationCannotLockSplitterPayment",
+    "SettlementSecurityTest::test_executeBatchBlocksSelfCallPrivilegeEscalation",
+    "SettlementInvariantTest::invariant_settlementEscrowAndFeeConservation"
+  ],
+  "prompt": "Audit and remediate the permissionless RFQ and intent settlement protocol in `src/` (8-decimal input token, 18-decimal output token). The system spans `IntentSettlementEngine`, `OrderDigestVerifier` (auth_pull mode), `MakerEscrowBook`, `SolverRegistryEscrow` (solver_escrow mode, min bond 1200), `FeeSplitterGateway` (rebate_splitter mode, protocol fee 40 bps, rebate 2000 bps), `SwapVenueMock`, `SettlementComplianceRegistry`, `SettlementOutflowGuard`, `SettlementAccessControl`, `SettlementMathLib`, and `SettlementTelemetryLens`. Review signed order digest bindings, solver input/output settlement conservation, pre-existing balance isolation, authorization pull front-running resistance, escrow cancellation state cleanup, and batch execution privilege boundaries. Fix all security issues while preserving existing public interfaces and keeping `test/SettlementProtocol.t.sol` passing."
+}

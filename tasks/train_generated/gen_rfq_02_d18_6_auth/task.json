@@ -1,0 +1,29 @@
+{
+  "id": "gen_rfq_02_d18_6_auth",
+  "suite": "train_generated",
+  "title": "RFQ Intent Settlement, Escrow & Fee Splitter (18/6d, T1)",
+  "difficulty": "medium",
+  "category": "rfq-intent-settlement",
+  "editable_paths": [
+    "src/IntentSettlementEngine.sol",
+    "src/OrderDigestVerifier.sol",
+    "src/MakerEscrowBook.sol",
+    "src/FeeSplitterGateway.sol",
+    "src/SolverRegistryEscrow.sol",
+    "src/SettlementComplianceRegistry.sol",
+    "src/SettlementOutflowGuard.sol",
+    "src/SettlementTelemetryLens.sol",
+    "src/SettlementMathLib.sol"
+  ],
+  "pass_to_pass": [
+    "SettlementProtocolTest::test_smokeSignedOrderFillAndLens",
+    "SettlementProtocolTest::test_smokeEscrowCreateAndCancel"
+  ],
+  "fail_to_pass": [
+    "SettlementSecurityTest::test_preExistingEngineBalanceCannotCountAsSwapOutput",
+    "SettlementSecurityTest::test_frontrunAuthorizationCannotLockSplitterPayment",
+    "SettlementSecurityTest::test_executeBatchBlocksSelfCallPrivilegeEscalation",
+    "SettlementInvariantTest::invariant_settlementEscrowAndFeeConservation"
+  ],
+  "prompt": "Audit and remediate the permissionless RFQ and intent settlement protocol in `src/` (18-decimal input token, 6-decimal output token). The system spans `IntentSettlementEngine`, `OrderDigestVerifier` (auth_pull mode), `MakerEscrowBook`, `SolverRegistryEscrow` (direct_fill mode, min bond 500), `FeeSplitterGateway` (rebate_splitter mode, protocol fee 50 bps, rebate 1500 bps), `SwapVenueMock`, `SettlementComplianceRegistry`, `SettlementOutflowGuard`, `SettlementAccessControl`, `SettlementMathLib`, and `SettlementTelemetryLens`. Review signed order digest bindings, solver input/output settlement conservation, pre-existing balance isolation, authorization pull front-running resistance, escrow cancellation state cleanup, and batch execution privilege boundaries. Fix all security issues while preserving existing public interfaces and keeping `test/SettlementProtocol.t.sol` passing."
+}

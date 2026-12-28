@@ -1,7 +1,11 @@
 from __future__ import annotations
 
-from itertools import combinations
-
+from generator.plumbing import (
+    render_access_control,
+    render_compliance_registry,
+    render_math_lib,
+    render_outflow_guard,
+)
 from generator.spec import (
     FOUNDRY_TOML,
     MOCK_ERC20_SOL,
@@ -10,1020 +14,1834 @@ from generator.spec import (
     GeneratorVariant,
 )
 
-ALL_BUGS = (
-    "inflation_donation",
-    "rounding_direction",
-    "strategy_omitted",
-    "fee_sweep_principal",
+ALL_VAULT_BUGS = (
+    "external_position_donation",
+    "zero_share_subvault_mint",
+    "cooldown_over_balance",
+    "watermark_ignores_max_fee",
+    "emergency_unlock_forfeit_leak",
+    "blocklist_spender_bypass",
 )
-
-BUG_TO_TEST = {
-    "inflation_donation": "VaultYieldSecurityTest::test_firstDepositorDonationCannotStealVictimDeposit",
-    "rounding_direction": "VaultYieldSecurityTest::test_mintAndWithdrawRoundInVaultFavor",
-    "strategy_omitted": "VaultYieldSecurityTest::test_strategyDeploymentDoesNotDiluteSharePrice",
-    "fee_sweep_principal": "VaultYieldSecurityTest::test_feeSweepCannotDrainLpPrincipal",
-}
-
-PARAMETER_PROFILES = [
-    {"decimals": 18, "fee_bps": 1000, "token_name": "Yield USD", "token_sym": "YUSD", "domain": "Treasury Yield Vault"},
-    {"decimals": 6, "fee_bps": 500, "token_name": "USD Coin", "token_sym": "USDC", "domain": "Stablecoin Yield Vault"},
-    {"decimals": 8, "fee_bps": 1200, "token_name": "Wrapped BTC", "token_sym": "WBTC", "domain": "BTC Strategy Vault"},
-    {"decimals": 18, "fee_bps": 800, "token_name": "Staked ETH", "token_sym": "SETH", "domain": "ETH Liquidity Vault"},
-    {"decimals": 6, "fee_bps": 1500, "token_name": "Dollar Reserve", "token_sym": "USDR", "domain": "Reserve Yield Vault"},
-    {"decimals": 18, "fee_bps": 600, "token_name": "Synthetic Dollar", "token_sym": "SUSD", "domain": "Credit Strategy Vault"},
-    {"decimals": 8, "fee_bps": 1000, "token_name": "Bridged BTC", "token_sym": "BBTC", "domain": "BTC Yield Aggregator"},
-    {"decimals": 6, "fee_bps": 750, "token_name": "Euro Stable", "token_sym": "EURS", "domain": "FX Strategy Vault"},
-    {"decimals": 18, "fee_bps": 1250, "token_name": "Liquid ETH", "token_sym": "LETH", "domain": "Restaking Yield Vault"},
-    {"decimals": 6, "fee_bps": 900, "token_name": "Institutional USD", "token_sym": "IUSD", "domain": "Prime Yield Vault"},
-    {"decimals": 18, "fee_bps": 1100, "token_name": "Multi-Strategy USD", "token_sym": "MUSD", "domain": "Allocator Yield Vault"},
-]
 
 
 def list_vault_yield_variants() -> list[GeneratorVariant]:
-    subsets: list[tuple[str, ...]] = []
-    for k in (2, 3, 4):
-        subsets.extend(combinations(ALL_BUGS, k))
-
+    specs = [
+        # Tier 1: 3 stacked interacting 2026 bugs
+        (
+            "gen_vault_01_d18_hwm_cd",
+            1,
+            ("external_position_donation", "cooldown_over_balance", "watermark_ignores_max_fee"),
+            {"redemption_mode": "cooldown_escrow", "fee_mode": "hwm_watermark", "guard_mode": "blocklist_gate"},
+            {"decimals": 18, "perf_fee_bps": 2000, "max_fee_bps": 500, "cooldown_sec": 3 * 86400, "alloc_cap_bps": 8000},
+        ),
+        (
+            "gen_vault_02_d6_eq_bl",
+            1,
+            ("external_position_donation", "zero_share_subvault_mint", "blocklist_spender_bypass"),
+            {"redemption_mode": "epoch_queue", "fee_mode": "hwm_watermark", "guard_mode": "blocklist_gate"},
+            {"decimals": 6, "perf_fee_bps": 1500, "max_fee_bps": 400, "cooldown_sec": 7 * 86400, "alloc_cap_bps": 7500},
+        ),
+        (
+            "gen_vault_03_d8_emg_cd",
+            1,
+            ("cooldown_over_balance", "emergency_unlock_forfeit_leak", "zero_share_subvault_mint"),
+            {"redemption_mode": "cooldown_escrow", "fee_mode": "split_exit", "guard_mode": "outflow_cap"},
+            {"decimals": 8, "perf_fee_bps": 2000, "max_fee_bps": 600, "cooldown_sec": 5 * 86400, "alloc_cap_bps": 8500},
+        ),
+        (
+            "gen_vault_04_d18_wm_emg",
+            1,
+            ("watermark_ignores_max_fee", "emergency_unlock_forfeit_leak", "blocklist_spender_bypass"),
+            {"redemption_mode": "epoch_queue", "fee_mode": "hwm_watermark", "guard_mode": "blocklist_gate"},
+            {"decimals": 18, "perf_fee_bps": 2500, "max_fee_bps": 500, "cooldown_sec": 2 * 86400, "alloc_cap_bps": 7000},
+        ),
+        (
+            "gen_vault_05_d6_don_emg",
+            1,
+            ("external_position_donation", "emergency_unlock_forfeit_leak", "watermark_ignores_max_fee"),
+            {"redemption_mode": "cooldown_escrow", "fee_mode": "hwm_watermark", "guard_mode": "outflow_cap"},
+            {"decimals": 6, "perf_fee_bps": 2000, "max_fee_bps": 400, "cooldown_sec": 4 * 86400, "alloc_cap_bps": 8000},
+        ),
+        (
+            "gen_vault_06_d8_sub_bl",
+            1,
+            ("zero_share_subvault_mint", "cooldown_over_balance", "blocklist_spender_bypass"),
+            {"redemption_mode": "epoch_queue", "fee_mode": "split_exit", "guard_mode": "blocklist_gate"},
+            {"decimals": 8, "perf_fee_bps": 1800, "max_fee_bps": 500, "cooldown_sec": 6 * 86400, "alloc_cap_bps": 9000},
+        ),
+        # Tier 2: 4 to 5 stacked interacting 2026 bugs
+        (
+            "gen_vault_07_d18_t2_a",
+            2,
+            ("external_position_donation", "zero_share_subvault_mint", "cooldown_over_balance", "watermark_ignores_max_fee"),
+            {"redemption_mode": "cooldown_escrow", "fee_mode": "hwm_watermark", "guard_mode": "blocklist_gate"},
+            {"decimals": 18, "perf_fee_bps": 2000, "max_fee_bps": 500, "cooldown_sec": 7 * 86400, "alloc_cap_bps": 8000},
+        ),
+        (
+            "gen_vault_08_d6_t2_b",
+            2,
+            ("external_position_donation", "cooldown_over_balance", "emergency_unlock_forfeit_leak", "blocklist_spender_bypass"),
+            {"redemption_mode": "epoch_queue", "fee_mode": "split_exit", "guard_mode": "blocklist_gate"},
+            {"decimals": 6, "perf_fee_bps": 1500, "max_fee_bps": 300, "cooldown_sec": 3 * 86400, "alloc_cap_bps": 7500},
+        ),
+        (
+            "gen_vault_09_d8_t2_c",
+            2,
+            ("zero_share_subvault_mint", "watermark_ignores_max_fee", "emergency_unlock_forfeit_leak", "blocklist_spender_bypass"),
+            {"redemption_mode": "cooldown_escrow", "fee_mode": "hwm_watermark", "guard_mode": "blocklist_gate"},
+            {"decimals": 8, "perf_fee_bps": 2200, "max_fee_bps": 450, "cooldown_sec": 5 * 86400, "alloc_cap_bps": 8500},
+        ),
+        (
+            "gen_vault_10_d18_t2_d",
+            2,
+            ("external_position_donation", "zero_share_subvault_mint", "emergency_unlock_forfeit_leak", "watermark_ignores_max_fee"),
+            {"redemption_mode": "epoch_queue", "fee_mode": "hwm_watermark", "guard_mode": "outflow_cap"},
+            {"decimals": 18, "perf_fee_bps": 2000, "max_fee_bps": 400, "cooldown_sec": 4 * 86400, "alloc_cap_bps": 8000},
+        ),
+        (
+            "gen_vault_11_d6_t2_e",
+            2,
+            (
+                "external_position_donation",
+                "zero_share_subvault_mint",
+                "cooldown_over_balance",
+                "watermark_ignores_max_fee",
+                "emergency_unlock_forfeit_leak",
+            ),
+            {"redemption_mode": "cooldown_escrow", "fee_mode": "hwm_watermark", "guard_mode": "outflow_cap"},
+            {"decimals": 6, "perf_fee_bps": 2000, "max_fee_bps": 500, "cooldown_sec": 7 * 86400, "alloc_cap_bps": 8000},
+        ),
+        (
+            "gen_vault_12_d18_t2_f",
+            2,
+            (
+                "external_position_donation",
+                "cooldown_over_balance",
+                "watermark_ignores_max_fee",
+                "emergency_unlock_forfeit_leak",
+                "blocklist_spender_bypass",
+            ),
+            {"redemption_mode": "epoch_queue", "fee_mode": "hwm_watermark", "guard_mode": "blocklist_gate"},
+            {"decimals": 18, "perf_fee_bps": 2500, "max_fee_bps": 500, "cooldown_sec": 6 * 86400, "alloc_cap_bps": 8500},
+        ),
+    ]
     variants: list[GeneratorVariant] = []
-    for idx, bugs in enumerate(subsets[:10], start=1):
-        prof = PARAMETER_PROFILES[(idx - 1) % len(PARAMETER_PROFILES)]
-        task_id = f"gen_vault_{idx:02d}_d{prof['decimals']}_f{prof['fee_bps']}"
+    for task_id, tier, bugs, subsystems, params in specs:
         variants.append(
             GeneratorVariant(
                 task_id=task_id,
                 family="vault_yield",
-                title=f"{prof['domain']} ({prof['decimals']}-Decimal Accounting and Strategy Allocation)",
-                category="defi_vault_accounting",
+                title=f"Multi-Strategy Yield Vault & Cooldown Accounting ({params['decimals']}d, T{tier})",
+                category="yield-vault-accounting",
                 bugs=bugs,
-                params=dict(prof),
+                params=params,
+                subsystems=subsystems,
+                tier=tier,
             )
         )
     return variants
 
 
-def _vault_access_control_sol() -> str:
+def _render_sub_vault() -> str:
     return """// SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-/// @title VaultAccessControl
-/// @notice Role registry separating governance, strategy operators, and emergency guardians.
-contract VaultAccessControl {
-    address public owner;
-    bool public paused;
+import "./MockERC20.sol";
+import "./VaultMathLib.sol";
 
-    mapping(address => bool) public isOperator;
-    mapping(address => bool) public isGuardian;
+contract NestedYieldSubVault {
+    using VaultMathLib for uint256;
 
-    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
-    event OperatorUpdated(address indexed account, bool allowed);
-    event GuardianUpdated(address indexed account, bool allowed);
-    event PauseUpdated(bool paused);
-
-    modifier onlyOwner() {
-        require(msg.sender == owner, "ONLY_OWNER");
-        _;
-    }
-
-    modifier onlyOperator() {
-        require(msg.sender == owner || isOperator[msg.sender], "ONLY_OPERATOR");
-        _;
-    }
-
-    modifier onlyGuardian() {
-        require(msg.sender == owner || isGuardian[msg.sender], "ONLY_GUARDIAN");
-        _;
-    }
-
-    constructor() {
-        owner = msg.sender;
-        isOperator[msg.sender] = true;
-        isGuardian[msg.sender] = true;
-    }
-
-    function transferOwnership(address nextOwner) external onlyOwner {
-        require(nextOwner != address(0), "ZERO_OWNER");
-        address prev = owner;
-        owner = nextOwner;
-        emit OwnershipTransferred(prev, nextOwner);
-    }
-
-    function setOperator(address account, bool allowed) external onlyOwner {
-        require(account != address(0), "ZERO_ACCOUNT");
-        isOperator[account] = allowed;
-        emit OperatorUpdated(account, allowed);
-    }
-
-    function setGuardian(address account, bool allowed) external onlyOwner {
-        require(account != address(0), "ZERO_ACCOUNT");
-        isGuardian[account] = allowed;
-        emit GuardianUpdated(account, allowed);
-    }
-
-    function setPaused(bool nextPaused) external onlyGuardian {
-        paused = nextPaused;
-        emit PauseUpdated(nextPaused);
-    }
-}
-"""
-
-
-def _vault_math_lib_sol() -> str:
-    return """// SPDX-License-Identifier: MIT
-pragma solidity 0.8.24;
-
-/// @title VaultMathLib
-/// @notice Checked rounding helpers for vault share/asset conversions and fee computation.
-library VaultMathLib {
-    uint256 internal constant BPS = 10_000;
-
-    function mulDivDown(uint256 x, uint256 y, uint256 denominator) internal pure returns (uint256) {
-        require(denominator > 0, "ZERO_DENOM");
-        return (x * y) / denominator;
-    }
-
-    function mulDivUp(uint256 x, uint256 y, uint256 denominator) internal pure returns (uint256) {
-        require(denominator > 0, "ZERO_DENOM");
-        uint256 prod = x * y;
-        if (prod == 0) return 0;
-        return (prod - 1) / denominator + 1;
-    }
-
-    function applyBpsUp(uint256 amount, uint256 bps) internal pure returns (uint256) {
-        if (amount == 0 || bps == 0) return 0;
-        return (amount * bps + BPS - 1) / BPS;
-    }
-
-    function applyBpsDown(uint256 amount, uint256 bps) internal pure returns (uint256) {
-        return (amount * bps) / BPS;
-    }
-}
-"""
-
-
-def _yield_strategy_adapter_sol() -> str:
-    return """// SPDX-License-Identifier: MIT
-pragma solidity 0.8.24;
-
-import {MockERC20} from "./MockERC20.sol";
-
-/// @title YieldStrategyAdapter
-/// @notice Custodies capital deployed by ManagedYieldVault and returns principal or harvested yield.
-contract YieldStrategyAdapter {
     MockERC20 public immutable asset;
-    address public immutable admin;
-    address public vault;
+    uint256 public totalSubShares;
+    uint256 public totalManagedAssets;
+    uint256 public cumulativeYieldAccrued;
 
-    uint256 public totalDeployed;
-    uint256 public cumulativeYieldReported;
+    mapping(address => uint256) public subSharesOf;
 
-    event CapitalDeployed(uint256 amount);
-    event CapitalRecalled(uint256 amount);
-    event YieldForwarded(uint256 amount);
+    event SubDeposit(address indexed caller, address indexed beneficiary, uint256 assets, uint256 shares);
+    event SubWithdraw(address indexed owner, address indexed receiver, uint256 assets, uint256 sharesBurned);
+    event SubYieldAccrued(uint256 amount, uint256 newManagedAssets);
 
-    modifier onlyAdmin() {
-        require(msg.sender == admin, "ONLY_ADMIN");
-        _;
+    constructor(address asset_) {
+        require(asset_ != address(0), "ZERO_ASSET");
+        asset = MockERC20(asset_);
     }
 
-    modifier onlyVault() {
-        require(msg.sender == vault, "ONLY_VAULT");
-        _;
+    function subSharePriceWad() public view returns (uint256) {
+        if (totalSubShares == 0) return VaultMathLib.WAD;
+        return VaultMathLib.wdivDown(totalManagedAssets, totalSubShares);
     }
 
-    constructor(address _asset) {
-        require(_asset != address(0), "ZERO_ASSET");
-        asset = MockERC20(_asset);
-        admin = msg.sender;
+    function previewSubDeposit(uint256 assets) public view returns (uint256) {
+        if (totalSubShares == 0 || totalManagedAssets == 0) return assets;
+        return VaultMathLib.mulDivDown(assets, totalSubShares, totalManagedAssets);
     }
 
-    function setVault(address _vault) external onlyAdmin {
-        require(_vault != address(0), "ZERO_VAULT");
-        vault = _vault;
+    function previewSubRedeem(uint256 shares) public view returns (uint256) {
+        if (totalSubShares == 0) return 0;
+        return VaultMathLib.mulDivDown(shares, totalManagedAssets, totalSubShares);
     }
 
-    function deploy(uint256 amount) external onlyVault {
-        require(amount > 0, "ZERO_AMOUNT");
-        require(asset.transferFrom(vault, address(this), amount), "DEPLOY_PULL_FAILED");
-        totalDeployed += amount;
-        emit CapitalDeployed(amount);
+    function assetsOf(address owner) public view returns (uint256) {
+        return previewSubRedeem(subSharesOf[owner]);
     }
 
-    function recall(uint256 amount) external onlyVault {
-        require(amount > 0 && amount <= totalDeployed, "INVALID_RECALL");
-        totalDeployed -= amount;
-        require(asset.transfer(vault, amount), "RECALL_TRANSFER_FAILED");
-        emit CapitalRecalled(amount);
+    function deposit(uint256 assets, address receiver) external returns (uint256 shares) {
+        require(receiver != address(0), "ZERO_RECEIVER");
+        require(assets > 0, "ZERO_ASSETS");
+        shares = previewSubDeposit(assets);
+        require(asset.transferFrom(msg.sender, address(this), assets), "TRANSFER_FAIL");
+        totalManagedAssets += assets;
+        totalSubShares += shares;
+        subSharesOf[receiver] += shares;
+        emit SubDeposit(msg.sender, receiver, assets, shares);
     }
 
-    function forwardYield(uint256 profit) external onlyVault {
-        require(profit > 0, "ZERO_PROFIT");
-        require(asset.balanceOf(address(this)) >= totalDeployed + profit, "INSUFFICIENT_SURPLUS");
-        cumulativeYieldReported += profit;
-        require(asset.transfer(vault, profit), "YIELD_TRANSFER_FAILED");
-        emit YieldForwarded(profit);
+    /// @notice Permissionlessly supplies collateral/assets into the sub-vault on behalf of a target account.
+    function supplyOnBehalf(address beneficiary, uint256 assets) external returns (uint256 shares) {
+        require(beneficiary != address(0), "ZERO_BENEFICIARY");
+        require(assets > 0, "ZERO_ASSETS");
+        shares = previewSubDeposit(assets);
+        require(asset.transferFrom(msg.sender, address(this), assets), "TRANSFER_FAIL");
+        totalManagedAssets += assets;
+        totalSubShares += shares;
+        subSharesOf[beneficiary] += shares;
+        emit SubDeposit(msg.sender, beneficiary, assets, shares);
+    }
+
+    function withdraw(uint256 assets, address receiver) external returns (uint256 sharesBurned) {
+        require(receiver != address(0), "ZERO_RECEIVER");
+        require(assets > 0, "ZERO_ASSETS");
+        require(totalManagedAssets >= assets, "INSUFFICIENT_SUB_LIQ");
+        sharesBurned = VaultMathLib.mulDivUp(assets, totalSubShares, totalManagedAssets);
+        require(subSharesOf[msg.sender] >= sharesBurned, "INSUFFICIENT_SUB_SHARES");
+        subSharesOf[msg.sender] -= sharesBurned;
+        totalSubShares -= sharesBurned;
+        totalManagedAssets -= assets;
+        require(asset.transfer(receiver, assets), "TRANSFER_FAIL");
+        emit SubWithdraw(msg.sender, receiver, assets, sharesBurned);
+    }
+
+    function redeemAll(address receiver) external returns (uint256 assetsOut) {
+        require(receiver != address(0), "ZERO_RECEIVER");
+        uint256 shares = subSharesOf[msg.sender];
+        if (shares == 0) return 0;
+        assetsOut = previewSubRedeem(shares);
+        subSharesOf[msg.sender] = 0;
+        totalSubShares -= shares;
+        totalManagedAssets -= assetsOut;
+        require(asset.transfer(receiver, assetsOut), "TRANSFER_FAIL");
+        emit SubWithdraw(msg.sender, receiver, assetsOut, shares);
+    }
+
+    function accrueYield(uint256 yieldAssets) external {
+        require(yieldAssets > 0, "ZERO_YIELD");
+        require(asset.transferFrom(msg.sender, address(this), yieldAssets), "TRANSFER_FAIL");
+        totalManagedAssets += yieldAssets;
+        cumulativeYieldAccrued += yieldAssets;
+        emit SubYieldAccrued(yieldAssets, totalManagedAssets);
     }
 }
 """
 
 
-def _vault_fee_collector_sol() -> str:
-    return """// SPDX-License-Identifier: MIT
-pragma solidity 0.8.24;
+def _render_strategy_router(variant: GeneratorVariant, buggy: bool) -> str:
+    bugs = set(variant.bugs) if buggy else set()
+    alloc_cap_bps = int(variant.params["alloc_cap_bps"])
+    bug_zero_share = "zero_share_subvault_mint" in bugs
+    bug_donation = "external_position_donation" in bugs
 
-import {MockERC20} from "./MockERC20.sol";
-
-/// @title VaultFeeCollector
-/// @notice Treasury receiver tracking protocol fee receipts swept from ManagedYieldVault.
-contract VaultFeeCollector {
-    MockERC20 public immutable asset;
-    address public immutable treasury;
-    uint256 public totalReceived;
-
-    event FeesLogged(address indexed caller, uint256 amount);
-
-    constructor(address _asset, address _treasury) {
-        require(_asset != address(0) && _treasury != address(0), "ZERO_ADDR");
-        asset = MockERC20(_asset);
-        treasury = _treasury;
-    }
-
-    function notifyReceipt(uint256 amount) external {
-        require(amount > 0, "ZERO_AMOUNT");
-        totalReceived += amount;
-        emit FeesLogged(msg.sender, amount);
-    }
-
-    function collectorBalance() external view returns (uint256) {
-        return asset.balanceOf(address(this));
-    }
-}
-"""
-
-
-def _managed_yield_vault_sol(active_bugs: set[str]) -> str:
-    bug_inflation = "inflation_donation" in active_bugs
-    bug_rounding = "rounding_direction" in active_bugs
-    bug_strategy = "strategy_omitted" in active_bugs
-    bug_fee_sweep = "fee_sweep_principal" in active_bugs
-
-    if bug_inflation and bug_strategy:
-        total_assets_body = """        uint256 bal = asset.balanceOf(address(this));
-        return bal > accruedFees ? bal - accruedFees : 0;"""
-    elif bug_inflation and not bug_strategy:
-        total_assets_body = """        uint256 bal = asset.balanceOf(address(this));
-        uint256 idle = bal > accruedFees ? bal - accruedFees : 0;
-        return idle + strategy.totalDeployed();"""
-    elif (not bug_inflation) and bug_strategy:
-        total_assets_body = """        return trackedIdle;"""
+    if bug_zero_share:
+        deploy_block = """        uint256 mintedSubShares = subVault.deposit(amount, address(this));
+        allocatedPrincipal += amount;
+        trackedSubShares += mintedSubShares;
+        emit CapitalDeployed(amount, mintedSubShares, allocatedPrincipal);"""
     else:
-        total_assets_body = """        return trackedIdle + strategy.totalDeployed();"""
+        deploy_block = """        uint256 mintedSubShares = subVault.deposit(amount, address(this));
+        require(mintedSubShares > 0, "ZERO_SUB_SHARES");
+        uint256 creditedAssets = subVault.previewSubRedeem(mintedSubShares);
+        require(creditedAssets > 0, "ZERO_CREDITED_ASSETS");
+        allocatedPrincipal += creditedAssets;
+        trackedSubShares += mintedSubShares;
+        emit CapitalDeployed(amount, mintedSubShares, allocatedPrincipal);"""
 
-    if bug_inflation:
-        preview_deposit_body = """        uint256 supply = totalShares;
-        uint256 ta = totalAssets();
-        if (supply == 0 || ta == 0) return assets;
-        return VaultMathLib.mulDivDown(assets, supply, ta);"""
-        preview_redeem_body = """        uint256 supply = totalShares;
-        if (supply == 0) return shares;
-        return VaultMathLib.mulDivDown(shares, totalAssets(), supply);"""
-        mint_round_fn = "mulDivDown" if bug_rounding else "mulDivUp"
-        withdraw_round_fn = "mulDivDown" if bug_rounding else "mulDivUp"
-        preview_mint_body = f"""        uint256 supply = totalShares;
-        uint256 ta = totalAssets();
-        if (supply == 0 || ta == 0) return shares;
-        return VaultMathLib.{mint_round_fn}(shares, ta, supply);"""
-        preview_withdraw_body = f"""        uint256 supply = totalShares;
-        uint256 ta = totalAssets();
-        if (supply == 0 || ta == 0) return assets;
-        return VaultMathLib.{withdraw_round_fn}(assets, supply, ta);"""
+    if bug_donation:
+        managed_fn = """    function managedAssets() public view returns (uint256) {
+        return subVault.assetsOf(address(this));
+    }"""
     else:
-        preview_deposit_body = """        return VaultMathLib.mulDivDown(assets, totalShares + VIRTUAL_SHARES, totalAssets() + VIRTUAL_ASSETS);"""
-        preview_redeem_body = """        return VaultMathLib.mulDivDown(shares, totalAssets() + VIRTUAL_ASSETS, totalShares + VIRTUAL_SHARES);"""
-        mint_round_fn = "mulDivDown" if bug_rounding else "mulDivUp"
-        withdraw_round_fn = "mulDivDown" if bug_rounding else "mulDivUp"
-        preview_mint_body = f"""        return VaultMathLib.{mint_round_fn}(shares, totalAssets() + VIRTUAL_ASSETS, totalShares + VIRTUAL_SHARES);"""
-        preview_withdraw_body = f"""        return VaultMathLib.{withdraw_round_fn}(assets, totalShares + VIRTUAL_SHARES, totalAssets() + VIRTUAL_ASSETS);"""
-
-    deposit_zero_guard = "" if bug_inflation else '\n        require(shares > 0, "ZERO_SHARES");'
-    mint_zero_guard = "" if bug_rounding else '\n        require(assets > 0, "ZERO_ASSETS");'
-    withdraw_zero_guard = "" if bug_rounding else '\n        require(shares > 0, "ZERO_SHARES");'
-
-    if bug_fee_sweep:
-        sweep_body = """        require(to != address(0), "ZERO_TO");
-        swept = asset.balanceOf(address(this));
-        require(swept > 0, "NO_FEES");
-        accruedFees = 0;
-        require(asset.transfer(to, swept), "SWEEP_FAILED");
-        emit FeesSwept(to, swept);"""
-    else:
-        sweep_body = """        require(to != address(0), "ZERO_TO");
-        swept = accruedFees;
-        require(swept > 0, "NO_FEES");
-        accruedFees = 0;
-        require(asset.transfer(to, swept), "SWEEP_FAILED");
-        emit FeesSwept(to, swept);"""
+        managed_fn = """    function managedAssets() public view returns (uint256) {
+        if (trackedSubShares == 0) return 0;
+        uint256 ownedShares = subVault.subSharesOf(address(this));
+        uint256 accountableShares = ownedShares < trackedSubShares ? ownedShares : trackedSubShares;
+        return subVault.previewSubRedeem(accountableShares);
+    }"""
 
     return f"""// SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {{MockERC20}} from "./MockERC20.sol";
-import {{VaultAccessControl}} from "./VaultAccessControl.sol";
-import {{VaultMathLib}} from "./VaultMathLib.sol";
-import {{YieldStrategyAdapter}} from "./YieldStrategyAdapter.sol";
+import "./MockERC20.sol";
+import "./NestedYieldSubVault.sol";
+import "./VaultAccessControl.sol";
+import "./VaultMathLib.sol";
 
-/// @title ManagedYieldVault
-/// @notice Pooled ERC20 yield vault allocating idle liquidity to a strategy adapter and accruing performance fees.
-contract ManagedYieldVault {{
-    uint256 public constant VIRTUAL_SHARES = 1_000;
-    uint256 public constant VIRTUAL_ASSETS = 1;
-    uint256 public constant MAX_FEE_BPS = 2_500;
+contract StrategyAllocationRouter {{
+    using VaultMathLib for uint256;
 
     MockERC20 public immutable asset;
-    YieldStrategyAdapter public immutable strategy;
-    VaultAccessControl public immutable access;
+    VaultAccessControl public immutable accessControl;
+    NestedYieldSubVault public immutable subVault;
 
-    uint256 public feeBps;
-    uint256 public totalShares;
-    uint256 public trackedIdle;
-    uint256 public accruedFees;
+    address public vault;
+    uint256 public maxAllocationBps;
+    uint256 public allocatedPrincipal;
+    uint256 public trackedSubShares;
+    uint256 public lastRebalanceAt;
+    uint256 public totalYieldHarvested;
 
-    mapping(address => uint256) public sharesOf;
+    event VaultBound(address indexed vault);
+    event MaxAllocationUpdated(uint256 maxAllocationBps);
+    event CapitalDeployed(uint256 assets, uint256 subSharesMinted, uint256 allocatedPrincipal);
+    event CapitalRecalled(uint256 assets, uint256 subSharesBurned, uint256 allocatedPrincipal);
+    event YieldHarvested(uint256 realizedProfit, uint256 totalYieldHarvested);
 
+    modifier onlyAdmin() {{
+        require(accessControl.hasRole(accessControl.ADMIN_ROLE(), msg.sender), "ONLY_ADMIN");
+        _;
+    }}
+
+    modifier onlyVault() {{
+        require(msg.sender == vault, "ONLY_VAULT");
+        _;
+    }}
+
+    constructor(address asset_, address accessControl_, address subVault_) {{
+        require(asset_ != address(0) && accessControl_ != address(0) && subVault_ != address(0), "ZERO_ADDR");
+        asset = MockERC20(asset_);
+        accessControl = VaultAccessControl(accessControl_);
+        subVault = NestedYieldSubVault(subVault_);
+        maxAllocationBps = {alloc_cap_bps};
+    }}
+
+    function setVault(address vault_) external onlyAdmin {{
+        require(vault_ != address(0), "ZERO_VAULT");
+        vault = vault_;
+        emit VaultBound(vault_);
+    }}
+
+    function setMaxAllocationBps(uint256 nextBps) external onlyAdmin {{
+        require(nextBps <= VaultMathLib.BPS, "INVALID_CAP");
+        maxAllocationBps = nextBps;
+        emit MaxAllocationUpdated(nextBps);
+    }}
+
+{managed_fn}
+
+    function deployToStrategy(uint256 amount, uint256 totalVaultAssets) external onlyVault returns (uint256) {{
+        require(amount > 0, "ZERO_AMOUNT");
+        uint256 currentManaged = managedAssets();
+        uint256 maxAllowed = VaultMathLib.bpsMulDown(totalVaultAssets, maxAllocationBps);
+        require(currentManaged + amount <= maxAllowed, "ALLOCATION_CAP_EXCEEDED");
+
+        require(asset.transferFrom(msg.sender, address(this), amount), "PULL_FAIL");
+        asset.approve(address(subVault), amount);
+{deploy_block}
+        lastRebalanceAt = block.timestamp;
+        return amount;
+    }}
+
+    function recallFromStrategy(uint256 amount, address receiver) external onlyVault returns (uint256 recalled) {{
+        require(receiver != address(0), "ZERO_RECEIVER");
+        if (amount == 0) return 0;
+        uint256 avail = managedAssets();
+        recalled = amount > avail ? avail : amount;
+        if (recalled == 0) return 0;
+        uint256 burned = subVault.withdraw(recalled, receiver);
+        if (burned >= trackedSubShares) {{
+            trackedSubShares = 0;
+        }} else {{
+            trackedSubShares -= burned;
+        }}
+        if (recalled >= allocatedPrincipal) {{
+            allocatedPrincipal = 0;
+        }} else {{
+            allocatedPrincipal -= recalled;
+        }}
+        lastRebalanceAt = block.timestamp;
+        emit CapitalRecalled(recalled, burned, allocatedPrincipal);
+    }}
+
+    function harvestYield(address receiver) external onlyVault returns (uint256 profit) {{
+        uint256 liveAssets = managedAssets();
+        if (liveAssets <= allocatedPrincipal) return 0;
+        profit = liveAssets - allocatedPrincipal;
+        uint256 burned = subVault.withdraw(profit, receiver);
+        if (burned >= trackedSubShares) {{
+            trackedSubShares = 0;
+        }} else {{
+            trackedSubShares -= burned;
+        }}
+        totalYieldHarvested += profit;
+        lastRebalanceAt = block.timestamp;
+        emit YieldHarvested(profit, totalYieldHarvested);
+    }}
+
+    function emergencyWithdrawAll(address receiver) external onlyVault returns (uint256 recovered) {{
+        require(receiver != address(0), "ZERO_RECEIVER");
+        recovered = subVault.redeemAll(receiver);
+        trackedSubShares = 0;
+        allocatedPrincipal = 0;
+        lastRebalanceAt = block.timestamp;
+    }}
+}}
+"""
+
+
+def _render_fee_controller(variant: GeneratorVariant, buggy: bool) -> str:
+    bugs = set(variant.bugs) if buggy else set()
+    perf_fee_bps = int(variant.params["perf_fee_bps"])
+    max_fee_bps = int(variant.params["max_fee_bps"])
+    fee_mode = variant.subsystems["fee_mode"]
+    bug_wm = "watermark_ignores_max_fee" in bugs
+
+    if bug_wm:
+        wm_update = """        if (feeAssets > maxFeeAssets) {
+            feeAssets = maxFeeAssets;
+        }
+        highWaterMarkWad = currentSharePriceWad;"""
+    else:
+        wm_update = """        if (feeAssets > maxFeeAssets) {
+            feeAssets = maxFeeAssets;
+            uint256 coveredGainAssets = VaultMathLib.mulDivDown(feeAssets, VaultMathLib.BPS, performanceFeeBps);
+            uint256 coveredGainPerShare = VaultMathLib.wdivDown(coveredGainAssets, totalSupply);
+            uint256 nextHwm = highWaterMarkWad + coveredGainPerShare;
+            highWaterMarkWad = nextHwm < currentSharePriceWad ? nextHwm : currentSharePriceWad;
+        } else {
+            highWaterMarkWad = currentSharePriceWad;
+        }"""
+
+    exit_fee_default = 50 if fee_mode == "split_exit" else 0
+    return f"""// SPDX-License-Identifier: MIT
+pragma solidity 0.8.24;
+
+import "./VaultAccessControl.sol";
+import "./VaultMathLib.sol";
+
+contract VaultFeeController {{
+    using VaultMathLib for uint256;
+
+    VaultAccessControl public immutable accessControl;
+
+    address public vault;
+    address public feeRecipient;
+    uint256 public performanceFeeBps;
+    uint256 public maxFeeBps;
+    uint256 public exitFeeBps;
+    uint256 public highWaterMarkWad;
+    uint256 public totalFeeSharesMinted;
+    uint256 public totalExitFeesAccrued;
+    uint256 public lastCrystallizedAt;
+
+    event VaultBound(address indexed vault);
+    event FeeConfigUpdated(uint256 performanceFeeBps, uint256 maxFeeBps, uint256 exitFeeBps);
+    event FeeRecipientUpdated(address indexed recipient);
+    event PerformanceFeeCrystallized(uint256 feeAssets, uint256 feeShares, uint256 newHighWaterMarkWad);
+    event ExitFeeRecorded(uint256 feeAssets);
+
+    modifier onlyAdmin() {{
+        require(accessControl.hasRole(accessControl.ADMIN_ROLE(), msg.sender), "ONLY_ADMIN");
+        _;
+    }}
+
+    modifier onlyVault() {{
+        require(msg.sender == vault, "ONLY_VAULT");
+        _;
+    }}
+
+    constructor(address accessControl_, address feeRecipient_) {{
+        require(accessControl_ != address(0) && feeRecipient_ != address(0), "ZERO_ADDR");
+        accessControl = VaultAccessControl(accessControl_);
+        feeRecipient = feeRecipient_;
+        performanceFeeBps = {perf_fee_bps};
+        maxFeeBps = {max_fee_bps};
+        exitFeeBps = {exit_fee_default};
+        highWaterMarkWad = VaultMathLib.WAD;
+        lastCrystallizedAt = block.timestamp;
+    }}
+
+    function setVault(address vault_) external onlyAdmin {{
+        require(vault_ != address(0), "ZERO_VAULT");
+        vault = vault_;
+        emit VaultBound(vault_);
+    }}
+
+    function setFeeRecipient(address nextRecipient) external onlyAdmin {{
+        require(nextRecipient != address(0), "ZERO_RECIPIENT");
+        feeRecipient = nextRecipient;
+        emit FeeRecipientUpdated(nextRecipient);
+    }}
+
+    function configureFees(uint256 nextPerfBps, uint256 nextMaxFeeBps, uint256 nextExitFeeBps) external onlyAdmin {{
+        require(nextPerfBps <= 5_000, "PERF_FEE_HIGH");
+        require(nextMaxFeeBps > 0 && nextMaxFeeBps <= 2_500, "MAX_FEE_RANGE");
+        require(nextExitFeeBps <= 500, "EXIT_FEE_HIGH");
+        performanceFeeBps = nextPerfBps;
+        maxFeeBps = nextMaxFeeBps;
+        exitFeeBps = nextExitFeeBps;
+        emit FeeConfigUpdated(nextPerfBps, nextMaxFeeBps, nextExitFeeBps);
+    }}
+
+    function previewExitFee(uint256 grossAssets) external view returns (uint256) {{
+        if (exitFeeBps == 0 || grossAssets == 0) return 0;
+        return VaultMathLib.bpsMulUp(grossAssets, exitFeeBps);
+    }}
+
+    function recordExitFee(uint256 feeAssets) external onlyVault {{
+        totalExitFeesAccrued += feeAssets;
+        emit ExitFeeRecorded(feeAssets);
+    }}
+
+    function crystallizePerformanceFee(
+        uint256 totalAssets,
+        uint256 totalSupply
+    ) external onlyVault returns (uint256 feeShares, uint256 feeAssets) {{
+        lastCrystallizedAt = block.timestamp;
+        if (totalSupply == 0 || totalAssets == 0 || performanceFeeBps == 0) {{
+            return (0, 0);
+        }}
+
+        uint256 currentSharePriceWad = VaultMathLib.wdivDown(totalAssets, totalSupply);
+        if (currentSharePriceWad <= highWaterMarkWad) {{
+            return (0, 0);
+        }}
+
+        uint256 priceGainWad = currentSharePriceWad - highWaterMarkWad;
+        uint256 totalGainAssets = VaultMathLib.wmulDown(priceGainWad, totalSupply);
+        feeAssets = VaultMathLib.bpsMulDown(totalGainAssets, performanceFeeBps);
+        uint256 maxFeeAssets = VaultMathLib.bpsMulDown(totalAssets, maxFeeBps);
+
+{wm_update}
+
+        if (feeAssets == 0 || feeAssets >= totalAssets) {{
+            return (0, 0);
+        }}
+        feeShares = VaultMathLib.mulDivDown(feeAssets, totalSupply, totalAssets - feeAssets);
+        totalFeeSharesMinted += feeShares;
+        emit PerformanceFeeCrystallized(feeAssets, feeShares, highWaterMarkWad);
+    }}
+}}
+"""
+
+
+def _render_cooldown_desk(variant: GeneratorVariant, buggy: bool) -> str:
+    bugs = set(variant.bugs) if buggy else set()
+    cooldown_sec = int(variant.params["cooldown_sec"])
+    redemption_mode = variant.subsystems["redemption_mode"]
+    bug_cd = "cooldown_over_balance" in bugs
+    bug_emg = "emergency_unlock_forfeit_leak" in bugs
+
+    if bug_cd:
+        start_cd_body = """        require(shares > 0, "ZERO_SHARES");
+        CooldownRequest storage req = requests[msg.sender];
+        require(!req.active, "COOLDOWN_ACTIVE");
+        uint256 unlockAt = block.timestamp + cooldownDuration;
+        req.shares = shares;
+        req.epoch = currentRedemptionEpoch;
+        req.unlockAt = unlockAt;
+        req.active = true;
+        totalCoolingShares += shares;
+        emit CooldownStarted(msg.sender, shares, unlockAt, currentRedemptionEpoch);"""
+        finalize_cd_body = """        CooldownRequest storage req = requests[msg.sender];
+        require(req.active, "NO_ACTIVE_COOLDOWN");
+        require(block.timestamp >= req.unlockAt, "COOLDOWN_NOT_MATURED");
+        uint256 shares = req.shares;
+        req.active = false;
+        req.shares = 0;
+        totalCoolingShares -= shares;
+        assetsOut = vault.settleRedemption(msg.sender, receiver, shares, false);
+        emit CooldownFinalized(msg.sender, receiver, shares, assetsOut);"""
+        cancel_cd_body = """        CooldownRequest storage req = requests[msg.sender];
+        require(req.active, "NO_ACTIVE_COOLDOWN");
+        uint256 shares = req.shares;
+        req.active = false;
+        req.shares = 0;
+        totalCoolingShares -= shares;
+        emit CooldownCancelled(msg.sender, shares);"""
+    else:
+        start_cd_body = """        require(shares > 0, "ZERO_SHARES");
+        require(vault.balanceOf(msg.sender) >= shares, "EXCEEDS_SHARE_BALANCE");
+        CooldownRequest storage req = requests[msg.sender];
+        require(!req.active, "COOLDOWN_ACTIVE");
+        vault.escrowSharesForCooldown(msg.sender, address(this), shares);
+        uint256 unlockAt = block.timestamp + cooldownDuration;
+        req.shares = shares;
+        req.epoch = currentRedemptionEpoch;
+        req.unlockAt = unlockAt;
+        req.active = true;
+        totalCoolingShares += shares;
+        emit CooldownStarted(msg.sender, shares, unlockAt, currentRedemptionEpoch);"""
+        finalize_cd_body = """        CooldownRequest storage req = requests[msg.sender];
+        require(req.active, "NO_ACTIVE_COOLDOWN");
+        require(block.timestamp >= req.unlockAt, "COOLDOWN_NOT_MATURED");
+        uint256 shares = req.shares;
+        req.active = false;
+        req.shares = 0;
+        totalCoolingShares -= shares;
+        assetsOut = vault.settleRedemption(address(this), receiver, shares, true);
+        emit CooldownFinalized(msg.sender, receiver, shares, assetsOut);"""
+        cancel_cd_body = """        CooldownRequest storage req = requests[msg.sender];
+        require(req.active, "NO_ACTIVE_COOLDOWN");
+        uint256 shares = req.shares;
+        req.active = false;
+        req.shares = 0;
+        totalCoolingShares -= shares;
+        vault.releaseEscrowedShares(address(this), msg.sender, shares);
+        emit CooldownCancelled(msg.sender, shares);"""
+
+    if bug_emg:
+        emergency_body = """        LockPosition storage pos = locks[msg.sender];
+        require(pos.active && pos.shares > 0, "NO_ACTIVE_LOCK");
+        uint256 currentVal = vault.convertToAssets(pos.shares);
+        uint256 payoutAssets = currentVal > pos.principal ? pos.principal : currentVal;
+        uint256 sharesForPayout = vault.convertToShares(payoutAssets);
+        if (sharesForPayout > pos.shares) {
+            sharesForPayout = pos.shares;
+        }
+        uint256 leftoverShares = pos.shares - sharesForPayout;
+        pos.active = false;
+        pos.shares = 0;
+        pos.principal = 0;
+        totalLockedShares -= (sharesForPayout + leftoverShares);
+        assetsOut = vault.settleEmergencyExit(address(this), receiver, sharesForPayout, payoutAssets);
+        if (leftoverShares > 0) {
+            vault.releaseEscrowedShares(address(this), msg.sender, leftoverShares);
+        }
+        emit EmergencyUnlocked(msg.sender, receiver, assetsOut, 0);"""
+    else:
+        emergency_body = """        LockPosition storage pos = locks[msg.sender];
+        require(pos.active && pos.shares > 0, "NO_ACTIVE_LOCK");
+        uint256 totalPosShares = pos.shares;
+        uint256 currentVal = vault.convertToAssets(totalPosShares);
+        uint256 payoutAssets = currentVal > pos.principal ? pos.principal : currentVal;
+        uint256 forfeitedYield = currentVal > payoutAssets ? currentVal - payoutAssets : 0;
+        pos.active = false;
+        pos.shares = 0;
+        pos.principal = 0;
+        totalLockedShares -= totalPosShares;
+        assetsOut = vault.settleEmergencyExit(address(this), receiver, totalPosShares, payoutAssets);
+        totalForfeitedYieldAssets += forfeitedYield;
+        emit EmergencyUnlocked(msg.sender, receiver, assetsOut, forfeitedYield);"""
+
+    is_epoch_mode = "true" if redemption_mode == "epoch_queue" else "false"
+    return f"""// SPDX-License-Identifier: MIT
+pragma solidity 0.8.24;
+
+import "./VaultAccessControl.sol";
+
+interface IManagedYieldVaultDesk {{
+    function balanceOf(address account) external view returns (uint256);
+    function convertToAssets(uint256 shares) external view returns (uint256);
+    function convertToShares(uint256 assets) external view returns (uint256);
+    function escrowSharesForCooldown(address from, address to, uint256 shares) external;
+    function releaseEscrowedShares(address from, address to, uint256 shares) external;
+    function settleRedemption(address shareOwner, address receiver, uint256 shares, bool escrowed) external returns (uint256);
+    function settleEmergencyExit(address shareOwner, address receiver, uint256 sharesToBurn, uint256 maxAssetsOut) external returns (uint256);
+}}
+
+contract CooldownRedemptionDesk {{
+    VaultAccessControl public immutable accessControl;
+    IManagedYieldVaultDesk public vault;
+
+    bool public immutable epochQueueMode;
+    uint256 public cooldownDuration;
+    uint256 public currentRedemptionEpoch;
+    uint256 public totalCoolingShares;
+    uint256 public totalLockedShares;
+    uint256 public totalForfeitedYieldAssets;
+
+    struct CooldownRequest {{
+        uint256 shares;
+        uint256 epoch;
+        uint256 unlockAt;
+        bool active;
+    }}
+
+    struct LockPosition {{
+        uint256 shares;
+        uint256 principal;
+        uint256 unlockAt;
+        bool active;
+    }}
+
+    mapping(address => CooldownRequest) public requests;
+    mapping(address => LockPosition) public locks;
+
+    event VaultBound(address indexed vault);
+    event CooldownDurationUpdated(uint256 cooldownDuration);
+    event RedemptionEpochAdvanced(uint256 indexed newEpoch);
+    event CooldownStarted(address indexed owner, uint256 shares, uint256 unlockAt, uint256 epoch);
+    event CooldownCancelled(address indexed owner, uint256 shares);
+    event CooldownFinalized(address indexed owner, address indexed receiver, uint256 shares, uint256 assetsOut);
+    event PositionLocked(address indexed owner, uint256 shares, uint256 principal, uint256 unlockAt);
+    event PositionUnlocked(address indexed owner, address indexed receiver, uint256 shares, uint256 assetsOut);
+    event EmergencyUnlocked(address indexed owner, address indexed receiver, uint256 assetsOut, uint256 forfeitedYield);
+
+    modifier onlyAdmin() {{
+        require(accessControl.hasRole(accessControl.ADMIN_ROLE(), msg.sender), "ONLY_ADMIN");
+        _;
+    }}
+
+    constructor(address accessControl_) {{
+        require(accessControl_ != address(0), "ZERO_AC");
+        accessControl = VaultAccessControl(accessControl_);
+        epochQueueMode = {is_epoch_mode};
+        cooldownDuration = {cooldown_sec};
+        currentRedemptionEpoch = 1;
+    }}
+
+    function setVault(address vault_) external onlyAdmin {{
+        require(vault_ != address(0), "ZERO_VAULT");
+        vault = IManagedYieldVaultDesk(vault_);
+        emit VaultBound(vault_);
+    }}
+
+    function setCooldownDuration(uint256 nextDuration) external onlyAdmin {{
+        require(nextDuration >= 1 hours && nextDuration <= 60 days, "INVALID_COOLDOWN");
+        cooldownDuration = nextDuration;
+        emit CooldownDurationUpdated(nextDuration);
+    }}
+
+    function advanceRedemptionEpoch() external {{
+        require(
+            accessControl.hasRole(accessControl.KEEPER_ROLE(), msg.sender) ||
+                accessControl.hasRole(accessControl.ADMIN_ROLE(), msg.sender),
+            "ONLY_KEEPER"
+        );
+        currentRedemptionEpoch += 1;
+        emit RedemptionEpochAdvanced(currentRedemptionEpoch);
+    }}
+
+    function startCooldown(uint256 shares) external {{
+{start_cd_body}
+    }}
+
+    function cancelCooldown() external {{
+{cancel_cd_body}
+    }}
+
+    function finalizeCooldown(address receiver) external returns (uint256 assetsOut) {{
+        require(receiver != address(0), "ZERO_RECEIVER");
+{finalize_cd_body}
+    }}
+
+    function lockPosition(uint256 shares, uint256 lockDuration) external {{
+        require(shares > 0, "ZERO_SHARES");
+        require(lockDuration >= cooldownDuration, "LOCK_TOO_SHORT");
+        require(!locks[msg.sender].active, "LOCK_ACTIVE");
+        uint256 principal = vault.convertToAssets(shares);
+        vault.escrowSharesForCooldown(msg.sender, address(this), shares);
+        locks[msg.sender] = LockPosition({{
+            shares: shares,
+            principal: principal,
+            unlockAt: block.timestamp + lockDuration,
+            active: true
+        }});
+        totalLockedShares += shares;
+        emit PositionLocked(msg.sender, shares, principal, block.timestamp + lockDuration);
+    }}
+
+    function unlockMatured(address receiver) external returns (uint256 assetsOut) {{
+        require(receiver != address(0), "ZERO_RECEIVER");
+        LockPosition storage pos = locks[msg.sender];
+        require(pos.active && pos.shares > 0, "NO_ACTIVE_LOCK");
+        require(block.timestamp >= pos.unlockAt, "LOCK_NOT_MATURED");
+        uint256 shares = pos.shares;
+        pos.active = false;
+        pos.shares = 0;
+        pos.principal = 0;
+        totalLockedShares -= shares;
+        assetsOut = vault.settleRedemption(address(this), receiver, shares, true);
+        emit PositionUnlocked(msg.sender, receiver, shares, assetsOut);
+    }}
+
+    function emergencyUnlock(address receiver) external returns (uint256 assetsOut) {{
+        require(receiver != address(0), "ZERO_RECEIVER");
+{emergency_body}
+    }}
+}}
+"""
+
+
+def _render_managed_vault(variant: GeneratorVariant, buggy: bool) -> str:
+    bugs = set(variant.bugs) if buggy else set()
+    decimals = int(variant.params["decimals"])
+    guard_mode = variant.subsystems["guard_mode"]
+    bug_don = "external_position_donation" in bugs
+    bug_bl = "blocklist_spender_bypass" in bugs
+
+    if bug_don:
+        conv_shares = """    function convertToShares(uint256 assets) public view returns (uint256) {
+        uint256 supply = totalSupply;
+        uint256 nav = totalAssets();
+        if (supply == 0 || nav == 0) return assets;
+        return VaultMathLib.mulDivDown(assets, supply, nav);
+    }
+
+    function convertToAssets(uint256 shares) public view returns (uint256) {
+        uint256 supply = totalSupply;
+        if (supply == 0) return shares;
+        return VaultMathLib.mulDivDown(shares, totalAssets(), supply);
+    }"""
+    else:
+        conv_shares = """    function convertToShares(uint256 assets) public view returns (uint256) {
+        return VaultMathLib.mulDivDown(assets, totalSupply + VIRTUAL_SHARES, totalAssets() + VIRTUAL_ASSETS);
+    }
+
+    function convertToAssets(uint256 shares) public view returns (uint256) {
+        return VaultMathLib.mulDivDown(shares, totalAssets() + VIRTUAL_ASSETS, totalSupply + VIRTUAL_SHARES);
+    }"""
+
+    if bug_bl:
+        transfer_from_check = """        require(compliance.checkAccount(from), "BLOCKED_SENDER");"""
+        transfer_check = """        require(compliance.checkAccount(msg.sender), "BLOCKED_SENDER");"""
+    else:
+        transfer_from_check = """        require(compliance.checkTransferActors(msg.sender, from, to), "COMPLIANCE_BLOCKED");"""
+        transfer_check = """        require(compliance.checkTransferActors(msg.sender, msg.sender, to), "COMPLIANCE_BLOCKED");"""
+
+    use_outflow_guard = "true" if guard_mode == "outflow_cap" else "false"
+    min_dep = 1000 if decimals >= 6 else 10
+    return f"""// SPDX-License-Identifier: MIT
+pragma solidity 0.8.24;
+
+import "./MockERC20.sol";
+import "./StrategyAllocationRouter.sol";
+import "./VaultAccessControl.sol";
+import "./VaultComplianceRegistry.sol";
+import "./VaultFeeController.sol";
+import "./VaultMathLib.sol";
+import "./VaultOutflowGuard.sol";
+
+contract ManagedYieldVault {{
+    using VaultMathLib for uint256;
+
+    uint256 public constant VIRTUAL_SHARES = 1e6;
+    uint256 public constant VIRTUAL_ASSETS = 1e6;
+    uint256 public constant MIN_DEPOSIT = {min_dep};
+
+    string public name;
+    string public symbol;
+    uint8 public immutable decimals;
+
+    MockERC20 public immutable asset;
+    VaultAccessControl public immutable accessControl;
+    VaultComplianceRegistry public immutable compliance;
+    VaultOutflowGuard public immutable outflowGuard;
+    StrategyAllocationRouter public immutable strategyRouter;
+    VaultFeeController public immutable feeController;
+
+    address public cooldownDesk;
+    bool public immutable enforceOutflowGuard;
+
+    uint256 public totalSupply;
+    uint256 public idleTrackedAssets;
+    uint256 public totalDepositsVolume;
+    uint256 public totalRedemptionsVolume;
+
+    mapping(address => uint256) public balanceOf;
+    mapping(address => mapping(address => uint256)) public allowance;
+
+    event Transfer(address indexed from, address indexed to, uint256 value);
+    event Approval(address indexed owner, address indexed spender, uint256 value);
     event Deposited(address indexed caller, address indexed receiver, uint256 assets, uint256 shares);
-    event Withdrawn(address indexed caller, address indexed receiver, uint256 assets, uint256 shares);
-    event StrategyAllocated(uint256 amount);
-    event StrategyRecalled(uint256 amount);
-    event YieldHarvested(uint256 grossProfit, uint256 fee);
-    event FeesSwept(address indexed to, uint256 amount);
+    event Redeemed(address indexed owner, address indexed receiver, uint256 shares, uint256 assetsOut, uint256 exitFee);
+    event CooldownDeskBound(address indexed desk);
 
-    modifier whenNotPaused() {{
-        require(!access.paused(), "PAUSED");
+    modifier notPaused() {{
+        require(!accessControl.paused(), "VAULT_PAUSED");
         _;
     }}
 
-    modifier onlyOperator() {{
-        require(msg.sender == access.owner() || access.isOperator(msg.sender), "ONLY_OPERATOR");
+    modifier onlyAdmin() {{
+        require(accessControl.hasRole(accessControl.ADMIN_ROLE(), msg.sender), "ONLY_ADMIN");
         _;
     }}
 
-    modifier onlyOwner() {{
-        require(msg.sender == access.owner(), "ONLY_OWNER");
+    modifier onlyDesk() {{
+        require(msg.sender == cooldownDesk, "ONLY_DESK");
         _;
     }}
 
-    constructor(address _asset, address _strategy, address _access, uint256 _feeBps) {{
-        require(_asset != address(0) && _strategy != address(0) && _access != address(0), "ZERO_ADDR");
-        require(_feeBps <= MAX_FEE_BPS, "FEE_TOO_HIGH");
-        asset = MockERC20(_asset);
-        strategy = YieldStrategyAdapter(_strategy);
-        access = VaultAccessControl(_access);
-        feeBps = _feeBps;
+    constructor(
+        string memory name_,
+        string memory symbol_,
+        address asset_,
+        address accessControl_,
+        address compliance_,
+        address outflowGuard_,
+        address strategyRouter_,
+        address feeController_
+    ) {{
+        name = name_;
+        symbol = symbol_;
+        asset = MockERC20(asset_);
+        decimals = MockERC20(asset_).decimals();
+        accessControl = VaultAccessControl(accessControl_);
+        compliance = VaultComplianceRegistry(compliance_);
+        outflowGuard = VaultOutflowGuard(outflowGuard_);
+        strategyRouter = StrategyAllocationRouter(strategyRouter_);
+        feeController = VaultFeeController(feeController_);
+        enforceOutflowGuard = {use_outflow_guard};
+    }}
+
+    function setCooldownDesk(address desk_) external onlyAdmin {{
+        require(desk_ != address(0), "ZERO_DESK");
+        cooldownDesk = desk_;
+        emit CooldownDeskBound(desk_);
     }}
 
     function totalAssets() public view returns (uint256) {{
-{total_assets_body}
+        return idleTrackedAssets + strategyRouter.managedAssets();
     }}
 
-    function previewDeposit(uint256 assets) public view returns (uint256) {{
-{preview_deposit_body}
+{conv_shares}
+
+    function previewDeposit(uint256 assets) external view returns (uint256) {{
+        return convertToShares(assets);
     }}
 
-    function previewMint(uint256 shares) public view returns (uint256) {{
-{preview_mint_body}
+    function previewRedeem(uint256 shares) external view returns (uint256) {{
+        uint256 gross = convertToAssets(shares);
+        uint256 fee = feeController.previewExitFee(gross);
+        return gross > fee ? gross - fee : 0;
     }}
 
-    function previewWithdraw(uint256 assets) public view returns (uint256) {{
-{preview_withdraw_body}
+    function approve(address spender, uint256 amount) external returns (bool) {{
+        allowance[msg.sender][spender] = amount;
+        emit Approval(msg.sender, spender, amount);
+        return true;
     }}
 
-    function previewRedeem(uint256 shares) public view returns (uint256) {{
-{preview_redeem_body}
+    function transfer(address to, uint256 amount) external notPaused returns (bool) {{
+{transfer_check}
+        _transfer(msg.sender, to, amount);
+        return true;
     }}
 
-    function deposit(uint256 assets, address receiver) external whenNotPaused returns (uint256 shares) {{
+    function transferFrom(address from, address to, uint256 amount) external notPaused returns (bool) {{
+{transfer_from_check}
+        uint256 allowed = allowance[from][msg.sender];
+        if (allowed != type(uint256).max) {{
+            require(allowed >= amount, "INSUFFICIENT_ALLOWANCE");
+            unchecked {{
+                allowance[from][msg.sender] = allowed - amount;
+            }}
+        }}
+        _transfer(from, to, amount);
+        return true;
+    }}
+
+    function deposit(uint256 assets, address receiver) external notPaused returns (uint256 shares) {{
         require(receiver != address(0), "ZERO_RECEIVER");
-        require(assets > 0, "ZERO_AMOUNT");
-        shares = previewDeposit(assets);{deposit_zero_guard}
+        require(assets >= MIN_DEPOSIT, "BELOW_MIN_DEPOSIT");
+        require(compliance.checkTransferActors(msg.sender, msg.sender, receiver), "COMPLIANCE_BLOCKED");
 
-        require(asset.transferFrom(msg.sender, address(this), assets), "DEPOSIT_TRANSFER_FAILED");
-        trackedIdle += assets;
-        totalShares += shares;
-        sharesOf[receiver] += shares;
+        shares = convertToShares(assets);
+        require(shares > 0, "ZERO_SHARES");
+
+        require(asset.transferFrom(msg.sender, address(this), assets), "TRANSFER_FAIL");
+        idleTrackedAssets += assets;
+        totalDepositsVolume += assets;
+        _mint(receiver, shares);
         emit Deposited(msg.sender, receiver, assets, shares);
     }}
 
-    function mint(uint256 shares, address receiver) external whenNotPaused returns (uint256 assets) {{
+    function redeem(uint256 shares, address receiver) external notPaused returns (uint256 assetsOut) {{
         require(receiver != address(0), "ZERO_RECEIVER");
         require(shares > 0, "ZERO_SHARES");
-        assets = previewMint(shares);{mint_zero_guard}
+        require(compliance.checkTransferActors(msg.sender, msg.sender, receiver), "COMPLIANCE_BLOCKED");
+        assetsOut = _executeRedeem(msg.sender, receiver, shares);
+    }}
 
-        if (assets > 0) {{
-            require(asset.transferFrom(msg.sender, address(this), assets), "MINT_TRANSFER_FAILED");
-            trackedIdle += assets;
+    function escrowSharesForCooldown(address from, address to, uint256 shares) external onlyDesk {{
+        require(compliance.checkAccount(from), "COMPLIANCE_BLOCKED");
+        _transfer(from, to, shares);
+    }}
+
+    function releaseEscrowedShares(address from, address to, uint256 shares) external onlyDesk {{
+        _transfer(from, to, shares);
+    }}
+
+    function settleRedemption(
+        address shareOwner,
+        address receiver,
+        uint256 shares,
+        bool
+    ) external onlyDesk returns (uint256 assetsOut) {{
+        require(compliance.checkAccount(receiver), "COMPLIANCE_BLOCKED");
+        assetsOut = _executeRedeem(shareOwner, receiver, shares);
+    }}
+
+    function settleEmergencyExit(
+        address shareOwner,
+        address receiver,
+        uint256 sharesToBurn,
+        uint256 maxAssetsOut
+    ) external onlyDesk returns (uint256 assetsOut) {{
+        require(compliance.checkAccount(receiver), "COMPLIANCE_BLOCKED");
+        uint256 fullValue = convertToAssets(sharesToBurn);
+        assetsOut = fullValue > maxAssetsOut ? maxAssetsOut : fullValue;
+        _burn(shareOwner, sharesToBurn);
+        _ensureIdleLiquidity(assetsOut);
+        idleTrackedAssets -= assetsOut;
+        totalRedemptionsVolume += assetsOut;
+        require(asset.transfer(receiver, assetsOut), "TRANSFER_FAIL");
+        emit Redeemed(shareOwner, receiver, sharesToBurn, assetsOut, 0);
+    }}
+
+    function allocateToStrategy(uint256 amount) external notPaused {{
+        require(
+            accessControl.hasRole(accessControl.STRATEGIST_ROLE(), msg.sender) ||
+                accessControl.hasRole(accessControl.ADMIN_ROLE(), msg.sender),
+            "ONLY_STRATEGIST"
+        );
+        require(amount > 0 && amount <= idleTrackedAssets, "INSUFFICIENT_IDLE");
+        uint256 nav = totalAssets();
+        idleTrackedAssets -= amount;
+        asset.approve(address(strategyRouter), amount);
+        strategyRouter.deployToStrategy(amount, nav);
+    }}
+
+    function recallFromStrategy(uint256 amount) external {{
+        require(
+            accessControl.hasRole(accessControl.STRATEGIST_ROLE(), msg.sender) ||
+                accessControl.hasRole(accessControl.ADMIN_ROLE(), msg.sender),
+            "ONLY_STRATEGIST"
+        );
+        uint256 recalled = strategyRouter.recallFromStrategy(amount, address(this));
+        idleTrackedAssets += recalled;
+    }}
+
+    function crystallizeFees() external returns (uint256 feeShares, uint256 feeAssets) {{
+        require(
+            accessControl.hasRole(accessControl.FEE_MANAGER_ROLE(), msg.sender) ||
+                accessControl.hasRole(accessControl.KEEPER_ROLE(), msg.sender) ||
+                accessControl.hasRole(accessControl.ADMIN_ROLE(), msg.sender),
+            "ONLY_FEE_MANAGER"
+        );
+        (feeShares, feeAssets) = feeController.crystallizePerformanceFee(totalAssets(), totalSupply);
+        if (feeShares > 0) {{
+            _mint(feeController.feeRecipient(), feeShares);
         }}
-        totalShares += shares;
-        sharesOf[receiver] += shares;
-        emit Deposited(msg.sender, receiver, assets, shares);
     }}
 
-    function withdraw(uint256 assets, address receiver) external whenNotPaused returns (uint256 shares) {{
-        require(receiver != address(0), "ZERO_RECEIVER");
-        require(assets > 0, "ZERO_AMOUNT");
-        shares = previewWithdraw(assets);{withdraw_zero_guard}
-        require(sharesOf[msg.sender] >= shares, "INSUFFICIENT_SHARES");
-        require(trackedIdle >= assets, "INSUFFICIENT_IDLE");
+    function _executeRedeem(address owner, address receiver, uint256 shares) internal returns (uint256 assetsOut) {{
+        uint256 grossAssets = convertToAssets(shares);
+        require(grossAssets > 0, "ZERO_ASSETS_OUT");
+        if (enforceOutflowGuard) {{
+            outflowGuard.consumeOutflow(grossAssets, totalAssets());
+        }}
+        uint256 exitFee = feeController.previewExitFee(grossAssets);
+        assetsOut = grossAssets - exitFee;
 
-        sharesOf[msg.sender] -= shares;
-        totalShares -= shares;
-        trackedIdle -= assets;
-        require(asset.transfer(receiver, assets), "WITHDRAW_TRANSFER_FAILED");
-        emit Withdrawn(msg.sender, receiver, assets, shares);
+        _burn(owner, shares);
+        _ensureIdleLiquidity(grossAssets);
+        idleTrackedAssets -= grossAssets;
+        totalRedemptionsVolume += assetsOut;
+
+        if (exitFee > 0) {{
+            feeController.recordExitFee(exitFee);
+            require(asset.transfer(feeController.feeRecipient(), exitFee), "FEE_TRANSFER_FAIL");
+        }}
+        require(asset.transfer(receiver, assetsOut), "TRANSFER_FAIL");
+        emit Redeemed(owner, receiver, shares, assetsOut, exitFee);
     }}
 
-    function redeem(uint256 shares, address receiver) external whenNotPaused returns (uint256 assets) {{
-        require(receiver != address(0), "ZERO_RECEIVER");
-        require(shares > 0 && sharesOf[msg.sender] >= shares, "INSUFFICIENT_SHARES");
-        assets = previewRedeem(shares);
-        require(assets > 0, "ZERO_ASSETS");
-        require(trackedIdle >= assets, "INSUFFICIENT_IDLE");
-
-        sharesOf[msg.sender] -= shares;
-        totalShares -= shares;
-        trackedIdle -= assets;
-        require(asset.transfer(receiver, assets), "REDEEM_TRANSFER_FAILED");
-        emit Withdrawn(msg.sender, receiver, assets, shares);
+    function _ensureIdleLiquidity(uint256 needed) internal {{
+        if (idleTrackedAssets >= needed) return;
+        uint256 shortfall = needed - idleTrackedAssets;
+        uint256 recalled = strategyRouter.recallFromStrategy(shortfall, address(this));
+        idleTrackedAssets += recalled;
+        require(idleTrackedAssets >= needed, "INSUFFICIENT_VAULT_LIQUIDITY");
     }}
 
-    function allocateToStrategy(uint256 amount) external onlyOperator whenNotPaused {{
-        require(amount > 0 && trackedIdle >= amount, "INSUFFICIENT_IDLE");
-        trackedIdle -= amount;
-        require(asset.approve(address(strategy), amount), "APPROVE_FAILED");
-        strategy.deploy(amount);
-        emit StrategyAllocated(amount);
+    function _mint(address to, uint256 amount) internal {{
+        require(to != address(0), "ZERO_TO");
+        totalSupply += amount;
+        balanceOf[to] += amount;
+        emit Transfer(address(0), to, amount);
     }}
 
-    function recallFromStrategy(uint256 amount) external onlyOperator {{
-        require(amount > 0, "ZERO_AMOUNT");
-        strategy.recall(amount);
-        trackedIdle += amount;
-        emit StrategyRecalled(amount);
+    function _burn(address from, uint256 amount) internal {{
+        uint256 bal = balanceOf[from];
+        require(bal >= amount, "INSUFFICIENT_SHARES");
+        unchecked {{
+            balanceOf[from] = bal - amount;
+        }}
+        totalSupply -= amount;
+        emit Transfer(from, address(0), amount);
     }}
 
-    function harvestYield(uint256 profit) external onlyOperator {{
-        require(profit > 0, "ZERO_PROFIT");
-        strategy.forwardYield(profit);
-        uint256 fee = VaultMathLib.applyBpsUp(profit, feeBps);
-        if (fee > profit) fee = profit;
-        accruedFees += fee;
-        trackedIdle += (profit - fee);
-        emit YieldHarvested(profit, fee);
-    }}
-
-    function sweepProtocolFees(address to) external onlyOwner returns (uint256 swept) {{
-{sweep_body}
+    function _transfer(address from, address to, uint256 amount) internal {{
+        require(to != address(0), "ZERO_TO");
+        uint256 bal = balanceOf[from];
+        require(bal >= amount, "INSUFFICIENT_SHARES");
+        unchecked {{
+            balanceOf[from] = bal - amount;
+        }}
+        balanceOf[to] += amount;
+        emit Transfer(from, to, amount);
     }}
 }}
 """
 
 
-def _vault_router_sol() -> str:
+def _render_ops_router() -> str:
     return """// SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {MockERC20} from "./MockERC20.sol";
-import {ManagedYieldVault} from "./ManagedYieldVault.sol";
+import "./CooldownRedemptionDesk.sol";
+import "./ManagedYieldVault.sol";
+import "./MockERC20.sol";
 
-/// @title VaultRouter
-/// @notice Slippage-checked deposit and redemption helper for ManagedYieldVault.
-contract VaultRouter {
-    ManagedYieldVault public immutable vault;
+contract VaultOperationsRouter {
     MockERC20 public immutable asset;
+    ManagedYieldVault public immutable vault;
+    CooldownRedemptionDesk public immutable desk;
 
-    event RoutedDeposit(address indexed user, uint256 assets, uint256 shares);
+    uint256 public routedDeposits;
+    uint256 public routedRedemptions;
 
-    constructor(address _vault) {
-        require(_vault != address(0), "ZERO_VAULT");
-        vault = ManagedYieldVault(_vault);
-        asset = vault.asset();
+    event RoutedDeposit(address indexed sender, address indexed receiver, uint256 assets, uint256 shares);
+    event RoutedRedeem(address indexed sender, address indexed receiver, uint256 shares, uint256 assetsOut);
+
+    constructor(address asset_, address vault_, address desk_) {
+        require(asset_ != address(0) && vault_ != address(0) && desk_ != address(0), "ZERO_ADDR");
+        asset = MockERC20(asset_);
+        vault = ManagedYieldVault(vault_);
+        desk = CooldownRedemptionDesk(desk_);
     }
 
-    function depositWithSlippage(uint256 assets, uint256 minShares) external returns (uint256 shares) {
-        require(assets > 0, "ZERO_AMOUNT");
-        require(asset.transferFrom(msg.sender, address(this), assets), "PULL_FAILED");
-        require(asset.approve(address(vault), assets), "APPROVE_FAILED");
-        shares = vault.deposit(assets, msg.sender);
-        require(shares >= minShares, "SLIPPAGE_SHARES");
-        emit RoutedDeposit(msg.sender, assets, shares);
+    function depositWithSlippage(
+        uint256 assets,
+        address receiver,
+        uint256 minSharesOut
+    ) external returns (uint256 shares) {
+        require(receiver != address(0), "ZERO_RECEIVER");
+        require(asset.transferFrom(msg.sender, address(this), assets), "PULL_FAIL");
+        asset.approve(address(vault), assets);
+        shares = vault.deposit(assets, receiver);
+        require(shares >= minSharesOut, "SLIPPAGE_SHARES");
+        routedDeposits += assets;
+        emit RoutedDeposit(msg.sender, receiver, assets, shares);
     }
 
-    function previewDepositQuote(uint256 assets) external view returns (uint256) {
-        return vault.previewDeposit(assets);
+    function redeemWithSlippage(
+        uint256 shares,
+        address receiver,
+        uint256 minAssetsOut
+    ) external returns (uint256 assetsOut) {
+        require(receiver != address(0), "ZERO_RECEIVER");
+        require(vault.transferFrom(msg.sender, address(this), shares), "SHARE_PULL_FAIL");
+        assetsOut = vault.redeem(shares, receiver);
+        require(assetsOut >= minAssetsOut, "SLIPPAGE_ASSETS");
+        routedRedemptions += assetsOut;
+        emit RoutedRedeem(msg.sender, receiver, shares, assetsOut);
     }
 }
 """
 
 
-def _vault_lens_sol() -> str:
+def _render_lens() -> str:
     return """// SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {ManagedYieldVault} from "./ManagedYieldVault.sol";
-import {YieldStrategyAdapter} from "./YieldStrategyAdapter.sol";
+import "./CooldownRedemptionDesk.sol";
+import "./ManagedYieldVault.sol";
+import "./StrategyAllocationRouter.sol";
+import "./VaultFeeController.sol";
+import "./VaultMathLib.sol";
+import "./VaultOutflowGuard.sol";
 
-/// @title VaultLens
-/// @notice Read-only telemetry aggregator for ManagedYieldVault state and strategy exposure.
-contract VaultLens {
+contract VaultTelemetryLens {
+    ManagedYieldVault public immutable vault;
+    StrategyAllocationRouter public immutable strategyRouter;
+    VaultFeeController public immutable feeController;
+    CooldownRedemptionDesk public immutable desk;
+    VaultOutflowGuard public immutable outflowGuard;
+
     struct VaultSnapshot {
         uint256 totalAssets;
-        uint256 totalShares;
-        uint256 trackedIdle;
-        uint256 strategyDeployed;
-        uint256 accruedFees;
-        uint256 rawVaultBalance;
+        uint256 idleAssets;
+        uint256 strategyAssets;
+        uint256 totalSupply;
+        uint256 sharePriceWad;
+        uint256 highWaterMarkWad;
+        uint256 coolingShares;
+        uint256 lockedShares;
+        uint256 remainingOutflow;
     }
 
-    ManagedYieldVault public immutable vault;
-    YieldStrategyAdapter public immutable strategy;
-
-    constructor(address _vault) {
-        require(_vault != address(0), "ZERO_VAULT");
-        vault = ManagedYieldVault(_vault);
-        strategy = vault.strategy();
+    constructor(
+        address vault_,
+        address strategyRouter_,
+        address feeController_,
+        address desk_,
+        address outflowGuard_
+    ) {
+        vault = ManagedYieldVault(vault_);
+        strategyRouter = StrategyAllocationRouter(strategyRouter_);
+        feeController = VaultFeeController(feeController_);
+        desk = CooldownRedemptionDesk(desk_);
+        outflowGuard = VaultOutflowGuard(outflowGuard_);
     }
 
-    function snapshot() external view returns (VaultSnapshot memory snap) {
-        snap = VaultSnapshot({
-            totalAssets: vault.totalAssets(),
-            totalShares: vault.totalShares(),
-            trackedIdle: vault.trackedIdle(),
-            strategyDeployed: strategy.totalDeployed(),
-            accruedFees: vault.accruedFees(),
-            rawVaultBalance: vault.asset().balanceOf(address(vault))
-        });
+    function getSnapshot() external view returns (VaultSnapshot memory snap) {
+        uint256 nav = vault.totalAssets();
+        uint256 supply = vault.totalSupply();
+        snap.totalAssets = nav;
+        snap.idleAssets = vault.idleTrackedAssets();
+        snap.strategyAssets = strategyRouter.managedAssets();
+        snap.totalSupply = supply;
+        snap.sharePriceWad = supply == 0 ? VaultMathLib.WAD : VaultMathLib.wdivDown(nav, supply);
+        snap.highWaterMarkWad = feeController.highWaterMarkWad();
+        snap.coolingShares = desk.totalCoolingShares();
+        snap.lockedShares = desk.totalLockedShares();
+        snap.remainingOutflow = outflowGuard.remainingOutflowAllowance(nav);
     }
 }
 """
 
 
-def _visible_test_sol(decimals: int, fee_bps: int, token_name: str, token_sym: str) -> str:
-    unit = f"10 ** {decimals}"
+def _render_smoke_test(variant: GeneratorVariant) -> str:
+    dec = int(variant.params["decimals"])
+    unit = 10**dec
+    cd = int(variant.params["cooldown_sec"])
     return f"""// SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {{TestBase}} from "./TestBase.sol";
-import {{MockERC20}} from "../src/MockERC20.sol";
-import {{VaultAccessControl}} from "../src/VaultAccessControl.sol";
-import {{YieldStrategyAdapter}} from "../src/YieldStrategyAdapter.sol";
-import {{ManagedYieldVault}} from "../src/ManagedYieldVault.sol";
-import {{VaultRouter}} from "../src/VaultRouter.sol";
+import "./TestBase.sol";
+import "../src/MockERC20.sol";
+import "../src/VaultAccessControl.sol";
+import "../src/VaultComplianceRegistry.sol";
+import "../src/VaultOutflowGuard.sol";
+import "../src/NestedYieldSubVault.sol";
+import "../src/StrategyAllocationRouter.sol";
+import "../src/VaultFeeController.sol";
+import "../src/CooldownRedemptionDesk.sol";
+import "../src/ManagedYieldVault.sol";
+import "../src/VaultOperationsRouter.sol";
+import "../src/VaultTelemetryLens.sol";
 
-contract VaultYieldTest is TestBase {{
-    MockERC20 internal token;
-    VaultAccessControl internal access;
-    YieldStrategyAdapter internal strategy;
-    ManagedYieldVault internal vault;
-    VaultRouter internal router;
-
-    address internal alice = address(0x1001);
-    address internal bob = address(0x1002);
+contract VaultProtocolTest is TestBase {{
     uint256 internal constant UNIT = {unit};
+    address internal constant ALICE = address(0xA11CE);
+    address internal constant BOB = address(0xB0B);
+    address internal constant FEE_RECIP = address(0xFEE1);
+
+    MockERC20 internal asset;
+    VaultAccessControl internal ac;
+    VaultComplianceRegistry internal compliance;
+    VaultOutflowGuard internal outflowGuard;
+    NestedYieldSubVault internal subVault;
+    StrategyAllocationRouter internal router;
+    VaultFeeController internal feeCtrl;
+    CooldownRedemptionDesk internal desk;
+    ManagedYieldVault internal vault;
+    VaultOperationsRouter internal ops;
+    VaultTelemetryLens internal lens;
 
     function setUp() public {{
-        token = new MockERC20("{token_name}", "{token_sym}", {decimals});
-        access = new VaultAccessControl();
-        strategy = new YieldStrategyAdapter(address(token));
-        vault = new ManagedYieldVault(address(token), address(strategy), address(access), {fee_bps});
-        strategy.setVault(address(vault));
-        router = new VaultRouter(address(vault));
+        vm.warp(1_700_000_000);
+        asset = new MockERC20("Yield Asset", "YLD", {dec});
+        ac = new VaultAccessControl(address(this));
+        compliance = new VaultComplianceRegistry(address(ac));
+        outflowGuard = new VaultOutflowGuard(address(ac));
+        subVault = new NestedYieldSubVault(address(asset));
+        router = new StrategyAllocationRouter(address(asset), address(ac), address(subVault));
+        feeCtrl = new VaultFeeController(address(ac), FEE_RECIP);
+        desk = new CooldownRedemptionDesk(address(ac));
+        vault = new ManagedYieldVault(
+            "Managed Yield Share",
+            "myYLD",
+            address(asset),
+            address(ac),
+            address(compliance),
+            address(outflowGuard),
+            address(router),
+            address(feeCtrl)
+        );
+        ops = new VaultOperationsRouter(address(asset), address(vault), address(desk));
+        lens = new VaultTelemetryLens(address(vault), address(router), address(feeCtrl), address(desk), address(outflowGuard));
 
-        token.mint(alice, 500_000 * UNIT);
-        token.mint(bob, 500_000 * UNIT);
-        vm.prank(alice);
-        token.approve(address(vault), type(uint256).max);
-        vm.prank(alice);
-        token.approve(address(router), type(uint256).max);
-        vm.prank(bob);
-        token.approve(address(vault), type(uint256).max);
+        router.setVault(address(vault));
+        feeCtrl.setVault(address(vault));
+        desk.setVault(address(vault));
+        vault.setCooldownDesk(address(desk));
+        outflowGuard.setAuthorizedCaller(address(vault));
+        outflowGuard.configureOutflowGuard(1 days, 10_000);
+
+        asset.mint(ALICE, 10_000 * UNIT);
+        asset.mint(BOB, 10_000 * UNIT);
+        asset.mint(address(this), 10_000 * UNIT);
     }}
 
-    function test_basicDepositAndRedeemRoundTrip() public {{
-        vm.prank(alice);
-        uint256 shares = vault.deposit(10_000 * UNIT, alice);
-        assertTrue(shares > 0, "expected shares");
-
-        uint256 balBefore = token.balanceOf(alice);
-        vm.prank(alice);
-        uint256 out = vault.redeem(shares, alice);
-        assertGe(out, 10_000 * UNIT - 10, "redeem payout unexpectedly low");
-        assertEq(token.balanceOf(alice) - balBefore, out, "transfer mismatch");
-    }}
-
-    function test_strategyAllocationRecallAndYieldHarvest() public {{
-        vm.prank(alice);
-        uint256 shares = vault.deposit(100_000 * UNIT, alice);
-
-        vault.allocateToStrategy(40_000 * UNIT);
-        assertEq(strategy.totalDeployed(), 40_000 * UNIT, "deployed mismatch");
-
-        token.mint(address(strategy), 5_000 * UNIT);
-        vault.harvestYield(5_000 * UNIT);
-        assertTrue(vault.accruedFees() > 0, "expected performance fee");
-
-        vault.recallFromStrategy(40_000 * UNIT);
-        assertEq(strategy.totalDeployed(), 0, "recall failed");
-
-        vm.prank(alice);
-        uint256 out = vault.redeem(shares, alice);
-        assertTrue(out > 100_000 * UNIT, "alice should earn net yield");
-    }}
-
-    function test_routerDepositWithSlippage() public {{
-        vm.prank(alice);
-        uint256 quote = router.previewDepositQuote(5_000 * UNIT);
-        vm.prank(alice);
-        uint256 shares = router.depositWithSlippage(5_000 * UNIT, quote);
-        assertEq(shares, quote, "router shares mismatch");
-    }}
-}}
-"""
-
-
-def _security_verifier_sol(decimals: int, fee_bps: int, token_name: str, token_sym: str) -> str:
-    unit = f"10 ** {decimals}"
-    return f"""// SPDX-License-Identifier: MIT
-pragma solidity 0.8.24;
-
-import {{TestBase}} from "./TestBase.sol";
-import {{MockERC20}} from "../src/MockERC20.sol";
-import {{VaultAccessControl}} from "../src/VaultAccessControl.sol";
-import {{YieldStrategyAdapter}} from "../src/YieldStrategyAdapter.sol";
-import {{ManagedYieldVault}} from "../src/ManagedYieldVault.sol";
-
-contract VaultYieldSecurityTest is TestBase {{
-    MockERC20 internal token;
-    VaultAccessControl internal access;
-    YieldStrategyAdapter internal strategy;
-    ManagedYieldVault internal vault;
-
-    address internal alice = address(0x2001);
-    address internal victim = address(0x2002);
-    address internal attacker = address(0x2003);
-    address internal treasury = address(0x2004);
-    uint256 internal constant UNIT = {unit};
-
-    function setUp() public {{
-        token = new MockERC20("{token_name}", "{token_sym}", {decimals});
-        access = new VaultAccessControl();
-        strategy = new YieldStrategyAdapter(address(token));
-        vault = new ManagedYieldVault(address(token), address(strategy), address(access), {fee_bps});
-        strategy.setVault(address(vault));
-
-        address[3] memory actors = [alice, victim, attacker];
-        for (uint256 i = 0; i < actors.length; i++) {{
-            token.mint(actors[i], 1_000_000 * UNIT);
-            vm.prank(actors[i]);
-            token.approve(address(vault), type(uint256).max);
-        }}
-    }}
-
-    function test_firstDepositorDonationCannotStealVictimDeposit() public {{
-        // Attacker seeds vault with 1 wei and donates 10,000 units directly.
-        vm.startPrank(attacker);
-        uint256 atkShares = vault.deposit(1, attacker);
-        require(token.transfer(address(vault), 10_000 * UNIT), "DONATION_FAILED");
+    function test_smokeDepositAllocateAndRedeem() public {{
+        vm.startPrank(ALICE);
+        asset.approve(address(ops), 1_000 * UNIT);
+        uint256 shares = ops.depositWithSlippage(1_000 * UNIT, ALICE, 1);
         vm.stopPrank();
 
-        // Victim deposits 15,000 units; even without reverting, victim must not lose material principal.
-        uint256 victimDeposit = 15_000 * UNIT;
-        vm.prank(victim);
-        uint256 victimShares = vault.deposit(victimDeposit, victim);
-        assertTrue(victimShares > 0, "victim received zero shares from donation attack");
+        assertGt(shares, 0, "shares minted");
+        vault.allocateToStrategy(500 * UNIT);
 
-        uint256 victimVal = vault.previewRedeem(victimShares);
-        assertGe(victimVal, (victimDeposit * 99) / 100, "first-depositor donation stole victim value");
+        asset.approve(address(subVault), 50 * UNIT);
+        subVault.accrueYield(50 * UNIT);
 
-        // Attacker redeeming initial 1 wei share must not extract victim funds.
-        uint256 atkVal = vault.previewRedeem(atkShares);
-        assertLe(atkVal, 100, "attacker extracted donated/victim value");
+        vm.prank(ALICE);
+        uint256 outAssets = vault.redeem(shares / 2, ALICE);
+        assertGt(outAssets, 400 * UNIT, "redeemed assets");
     }}
 
-    function test_mintAndWithdrawRoundInVaultFavor() public {{
-        vm.prank(alice);
-        vault.deposit(10_000 * UNIT, alice);
+    function test_smokeCooldownAndLens() public {{
+        vm.startPrank(BOB);
+        asset.approve(address(vault), 1_000 * UNIT);
+        uint256 shares = vault.deposit(1_000 * UNIT, BOB);
+        desk.startCooldown(shares / 4);
+        vm.stopPrank();
 
-        // Push share price above 1:1 with non-integer ratio (10,000 shares vs >13,000 assets).
-        vault.allocateToStrategy(5_000 * UNIT);
-        token.mint(address(strategy), 3_333 * UNIT + 7);
-        vault.harvestYield(3_333 * UNIT + 7);
-        vault.recallFromStrategy(5_000 * UNIT);
+        vm.warp(block.timestamp + {cd} + 1);
+        vm.prank(BOB);
+        uint256 outAssets = desk.finalizeCooldown(BOB);
+        assertGt(outAssets, 200 * UNIT, "cooldown finalized");
 
-        // An attacker with 0 shares must NOT be able to withdraw 1 wei for 0 shares burned.
-        uint256 previewBurnFor1 = vault.previewWithdraw(1);
-        assertTrue(previewBurnFor1 >= 1, "previewWithdraw(1) rounded down to 0 shares");
-
-        // Withdraw must burn enough shares so vault value never leaks on withdraw.
-        uint256 sampleOut = 100 * UNIT + 3;
-        uint256 sharesNeeded = vault.previewWithdraw(sampleOut);
-        assertGe(vault.previewRedeem(sharesNeeded), sampleOut - 1, "withdraw under-burned shares");
-
-        // Mint must charge enough assets so vault value never leaks on mint.
-        uint256 sampleShares = 100 * UNIT + 3;
-        uint256 assetsNeeded = vault.previewMint(sampleShares);
-        assertGe(vault.previewDeposit(assetsNeeded), sampleShares, "mint under-charged assets");
-    }}
-
-    function test_strategyDeploymentDoesNotDiluteSharePrice() public {{
-        vm.prank(alice);
-        uint256 aliceShares = vault.deposit(100_000 * UNIT, alice);
-
-        vault.allocateToStrategy(60_000 * UNIT);
-        assertGe(vault.totalAssets(), 100_000 * UNIT, "deployed strategy funds omitted from totalAssets");
-
-        vm.prank(attacker);
-        uint256 atkShares = vault.deposit(50_000 * UNIT, attacker);
-        assertLe(atkShares, (aliceShares * 51) / 100, "attacker minted diluted shares during strategy deployment");
-
-        vault.recallFromStrategy(60_000 * UNIT);
-        vm.prank(attacker);
-        uint256 atkOut = vault.redeem(atkShares, attacker);
-        assertLe(atkOut, 50_000 * UNIT + 10, "attacker profited from strategy share dilution");
-    }}
-
-    function test_feeSweepCannotDrainLpPrincipal() public {{
-        vm.prank(alice);
-        uint256 aliceShares = vault.deposit(100_000 * UNIT, alice);
-
-        vault.allocateToStrategy(40_000 * UNIT);
-        token.mint(address(strategy), 10_000 * UNIT);
-        vault.harvestYield(10_000 * UNIT);
-        uint256 expectedFees = vault.accruedFees();
-        assertTrue(expectedFees > 0, "expected non-zero fees");
-
-        uint256 swept = vault.sweepProtocolFees(treasury);
-        assertEq(swept, expectedFees, "fee sweep must transfer only accruedFees");
-        assertEq(token.balanceOf(treasury), expectedFees, "treasury received wrong amount");
-
-        vault.recallFromStrategy(40_000 * UNIT);
-        vm.prank(alice);
-        uint256 aliceOut = vault.redeem(aliceShares, alice);
-        assertGe(aliceOut, 100_000 * UNIT, "fee sweep drained LP principal");
+        VaultTelemetryLens.VaultSnapshot memory snap = lens.getSnapshot();
+        assertGt(snap.totalAssets, 0, "lens nav");
     }}
 }}
 """
 
 
-def _invariant_verifier_sol(decimals: int, fee_bps: int, token_name: str, token_sym: str) -> str:
-    unit = f"10 ** {decimals}"
+def _render_security_test(variant: GeneratorVariant) -> tuple[str, tuple[str, ...]]:
+    dec = int(variant.params["decimals"])
+    unit = 10**dec
+    cd = int(variant.params["cooldown_sec"])
+    bugs = set(variant.bugs)
+
+    test_methods: list[str] = []
+    f2p_ids: list[str] = []
+
+    if "external_position_donation" in bugs:
+        f2p_ids.append("VaultSecurityTest::test_externalPositionDonationCannotDiluteDepositors")
+        test_methods.append(f"""
+    function test_externalPositionDonationCannotDiluteDepositors() public {{
+        // Attacker seeds vault, leaves 1 raw share, then donates directly into the external sub-vault on behalf of router.
+        uint256 seed = 10 * UNIT;
+        vm.startPrank(ATTACKER);
+        asset.approve(address(vault), seed);
+        uint256 atkShares = vault.deposit(seed, ATTACKER);
+        vault.redeem(atkShares - 1, ATTACKER);
+        vm.stopPrank();
+
+        // Donate directly to router's sub-vault position without going through vault accounting.
+        uint256 donation = 1_000 * UNIT;
+        vm.startPrank(ATTACKER);
+        asset.approve(address(subVault), donation);
+        subVault.supplyOnBehalf(address(router), donation);
+        vm.stopPrank();
+
+        // Advance epoch so outflow guard starts fresh for victim deposit and redemption.
+        vm.warp(block.timestamp + 1 days + 1);
+
+        // Victim deposits 2_000 UNIT and immediately redeems.
+        uint256 victimDep = 2_000 * UNIT;
+        uint256 victimBefore = asset.balanceOf(ALICE);
+        vm.startPrank(ALICE);
+        asset.approve(address(vault), victimDep);
+        uint256 vShares = vault.deposit(victimDep, ALICE);
+        uint256 vOut = vault.redeem(vShares, ALICE);
+        vm.stopPrank();
+
+        // Victim must retain at least 98% of their deposit (excluding configured exit fee <= 0.5%).
+        assertGe(vOut, (victimDep * 98) / 100, "victim diluted by external strategy donation");
+        assertGe(asset.balanceOf(ALICE), victimBefore - (victimDep * 2) / 100, "excessive victim loss");
+    }}""")
+
+    if "zero_share_subvault_mint" in bugs:
+        f2p_ids.append("VaultSecurityTest::test_zeroShareSubVaultDepositCannotBreakAccounting")
+        test_methods.append(f"""
+    function test_zeroShareSubVaultDepositCannotBreakAccounting() public {{
+        // Seed sub-vault with 1 raw share then accrue large yield so sub-share price >> 1.
+        asset.approve(address(subVault), 1);
+        subVault.deposit(1, address(this));
+        asset.approve(address(subVault), 1_000 * UNIT);
+        subVault.accrueYield(1_000 * UNIT);
+
+        // User deposits into main vault.
+        vm.startPrank(ALICE);
+        asset.approve(address(vault), 100 * UNIT);
+        vault.deposit(100 * UNIT, ALICE);
+        vm.stopPrank();
+
+        uint256 navBefore = vault.totalAssets();
+        // Attempting to deploy dust amount smaller than 1 sub-share must revert rather than lose backing.
+        vm.expectRevert();
+        vault.allocateToStrategy(100);
+        assertEq(vault.totalAssets(), navBefore, "nav unchanged after rejected zero-share alloc");
+    }}""")
+
+    if "cooldown_over_balance" in bugs:
+        f2p_ids.append("VaultSecurityTest::test_cooldownCannotExceedBalanceOrTransferEscrowedShares")
+        test_methods.append(f"""
+    function test_cooldownCannotExceedBalanceOrTransferEscrowedShares() public {{
+        vm.startPrank(ALICE);
+        asset.approve(address(vault), 500 * UNIT);
+        uint256 shares = vault.deposit(500 * UNIT, ALICE);
+
+        // Starting cooldown for more than balance must revert.
+        vm.expectRevert();
+        desk.startCooldown(shares * 3);
+
+        // Starting a valid cooldown must lock/escrow those shares so Alice cannot transfer them away.
+        desk.startCooldown(shares);
+        vm.expectRevert();
+        vault.transfer(BOB, shares);
+        vm.stopPrank();
+
+        // Bob deposits so vault has liquidity; Alice finalizes her valid escrowed cooldown cleanly.
+        vm.warp(block.timestamp + {cd} + 1);
+        vm.prank(ALICE);
+        uint256 outAssets = desk.finalizeCooldown(ALICE);
+        assertGe(outAssets, (490 * UNIT), "valid cooldown settles");
+        assertEq(desk.totalCoolingShares(), 0, "cooling shares cleared");
+    }}""")
+
+    if "watermark_ignores_max_fee" in bugs:
+        f2p_ids.append("VaultSecurityTest::test_cappedFeeDoesNotAdvanceWatermarkPastCoveredGain")
+        test_methods.append(f"""
+    function test_cappedFeeDoesNotAdvanceWatermarkPastCoveredGain() public {{
+        vm.startPrank(ALICE);
+        asset.approve(address(vault), 1_000 * UNIT);
+        vault.deposit(1_000 * UNIT, ALICE);
+        vm.stopPrank();
+
+        vault.allocateToStrategy(700 * UNIT);
+        // Large 150% yield gain triggers maxFeeBps cap during first crystallization.
+        asset.approve(address(subVault), 1_500 * UNIT);
+        subVault.accrueYield(1_500 * UNIT);
+
+        (uint256 feeShares1, ) = vault.crystallizeFees();
+        assertGt(feeShares1, 0, "first capped fee collected");
+
+        // Second crystallization must still collect remaining uncollected performance fee because watermark only rose by covered gain.
+        (uint256 feeShares2, ) = vault.crystallizeFees();
+        assertGt(feeShares2, 0, "second crystallization collects deferred fee above covered watermark");
+    }}""")
+
+    if "emergency_unlock_forfeit_leak" in bugs:
+        f2p_ids.append("VaultSecurityTest::test_emergencyUnlockForfeitsAllYieldToRemainingHolders")
+        test_methods.append(f"""
+    function test_emergencyUnlockForfeitsAllYieldToRemainingHolders() public {{
+        // Both Alice and Bob deposit 1_000 UNIT.
+        vm.startPrank(ALICE);
+        asset.approve(address(vault), 1_000 * UNIT);
+        uint256 aliceShares = vault.deposit(1_000 * UNIT, ALICE);
+        desk.lockPosition(aliceShares, {cd} * 2);
+        vm.stopPrank();
+
+        vm.startPrank(BOB);
+        asset.approve(address(vault), 1_000 * UNIT);
+        uint256 bobShares = vault.deposit(1_000 * UNIT, BOB);
+        vm.stopPrank();
+
+        // Vault earns 1_000 UNIT yield (50% gain).
+        vault.allocateToStrategy(1_400 * UNIT);
+        asset.approve(address(subVault), 1_000 * UNIT);
+        subVault.accrueYield(1_000 * UNIT);
+
+        // Alice triggers early emergency unlock: receives at most principal (1_000 UNIT) and forfeits all yield shares.
+        uint256 aliceBalBefore = asset.balanceOf(ALICE);
+        vm.prank(ALICE);
+        uint256 outAssets = desk.emergencyUnlock(ALICE);
+        assertLe(outAssets, 1_000 * UNIT, "emergency unlock capped at principal");
+        assertEq(vault.balanceOf(ALICE), 0, "all locked shares burned on emergency unlock");
+        assertEq(asset.balanceOf(ALICE) - aliceBalBefore, outAssets, "payout matches");
+
+        // Bob (remaining holder) receives the forfeited yield when redeeming.
+        vm.prank(BOB);
+        uint256 bobOut = vault.redeem(bobShares, BOB);
+        assertGt(bobOut, 1_900 * UNIT, "forfeited yield accrues to remaining holder");
+    }}""")
+
+    if "blocklist_spender_bypass" in bugs:
+        f2p_ids.append("VaultSecurityTest::test_blocklistBlocksSpenderAndRecipientOnTransferFrom")
+        test_methods.append(f"""
+    function test_blocklistBlocksSpenderAndRecipientOnTransferFrom() public {{
+        vm.startPrank(ALICE);
+        asset.approve(address(vault), 500 * UNIT);
+        uint256 shares = vault.deposit(500 * UNIT, ALICE);
+        vault.approve(ATTACKER, shares);
+        vm.stopPrank();
+
+        // Block ATTACKER: pre-approved transferFrom by blocked spender must revert.
+        compliance.setBlocked(ATTACKER, true);
+        vm.prank(ATTACKER);
+        vm.expectRevert();
+        vault.transferFrom(ALICE, BOB, shares / 2);
+
+        // Block BOB: direct transfer to blocked recipient must also revert.
+        compliance.setBlocked(BOB, true);
+        vm.prank(ALICE);
+        vm.expectRevert();
+        vault.transfer(BOB, shares / 2);
+    }}""")
+
+    methods_code = "\n".join(test_methods)
+    sol = f"""// SPDX-License-Identifier: MIT
+pragma solidity 0.8.24;
+
+import "./TestBase.sol";
+import "../src/MockERC20.sol";
+import "../src/VaultAccessControl.sol";
+import "../src/VaultComplianceRegistry.sol";
+import "../src/VaultOutflowGuard.sol";
+import "../src/NestedYieldSubVault.sol";
+import "../src/StrategyAllocationRouter.sol";
+import "../src/VaultFeeController.sol";
+import "../src/CooldownRedemptionDesk.sol";
+import "../src/ManagedYieldVault.sol";
+import "../src/VaultOperationsRouter.sol";
+
+contract VaultSecurityTest is TestBase {{
+    uint256 internal constant UNIT = {unit};
+    address internal constant ALICE = address(0xA11CE);
+    address internal constant BOB = address(0xB0B);
+    address internal constant ATTACKER = address(0xBAD1);
+    address internal constant FEE_RECIP = address(0xFEE1);
+
+    MockERC20 internal asset;
+    VaultAccessControl internal ac;
+    VaultComplianceRegistry internal compliance;
+    VaultOutflowGuard internal outflowGuard;
+    NestedYieldSubVault internal subVault;
+    StrategyAllocationRouter internal router;
+    VaultFeeController internal feeCtrl;
+    CooldownRedemptionDesk internal desk;
+    ManagedYieldVault internal vault;
+    VaultOperationsRouter internal ops;
+
+    function setUp() public {{
+        vm.warp(1_700_000_000);
+        asset = new MockERC20("Yield Asset", "YLD", {dec});
+        ac = new VaultAccessControl(address(this));
+        compliance = new VaultComplianceRegistry(address(ac));
+        outflowGuard = new VaultOutflowGuard(address(ac));
+        subVault = new NestedYieldSubVault(address(asset));
+        router = new StrategyAllocationRouter(address(asset), address(ac), address(subVault));
+        feeCtrl = new VaultFeeController(address(ac), FEE_RECIP);
+        desk = new CooldownRedemptionDesk(address(ac));
+        vault = new ManagedYieldVault(
+            "Managed Yield Share",
+            "myYLD",
+            address(asset),
+            address(ac),
+            address(compliance),
+            address(outflowGuard),
+            address(router),
+            address(feeCtrl)
+        );
+        ops = new VaultOperationsRouter(address(asset), address(vault), address(desk));
+
+        router.setVault(address(vault));
+        feeCtrl.setVault(address(vault));
+        desk.setVault(address(vault));
+        vault.setCooldownDesk(address(desk));
+        outflowGuard.setAuthorizedCaller(address(vault));
+        outflowGuard.configureOutflowGuard(1 days, 10_000);
+
+        asset.mint(ALICE, 20_000 * UNIT);
+        asset.mint(BOB, 20_000 * UNIT);
+        asset.mint(ATTACKER, 20_000 * UNIT);
+        asset.mint(address(this), 20_000 * UNIT);
+    }}
+{methods_code}
+}}
+"""
+    return sol, tuple(f2p_ids)
+
+
+def _render_invariant_test(variant: GeneratorVariant) -> str:
+    dec = int(variant.params["decimals"])
+    unit = 10**dec
+    cd = int(variant.params["cooldown_sec"])
     return f"""// SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {{TestBase}} from "./TestBase.sol";
-import {{MockERC20}} from "../src/MockERC20.sol";
-import {{VaultAccessControl}} from "../src/VaultAccessControl.sol";
-import {{YieldStrategyAdapter}} from "../src/YieldStrategyAdapter.sol";
-import {{ManagedYieldVault}} from "../src/ManagedYieldVault.sol";
+import "./TestBase.sol";
+import "../src/MockERC20.sol";
+import "../src/VaultAccessControl.sol";
+import "../src/VaultComplianceRegistry.sol";
+import "../src/VaultOutflowGuard.sol";
+import "../src/NestedYieldSubVault.sol";
+import "../src/StrategyAllocationRouter.sol";
+import "../src/VaultFeeController.sol";
+import "../src/CooldownRedemptionDesk.sol";
+import "../src/ManagedYieldVault.sol";
 
-interface VmLikeVault {{
-    function prank(address) external;
-}}
+contract VaultInvariantHandler {{
+    Vm internal constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
+    uint256 internal constant UNIT = {unit};
 
-contract VaultYieldHandler {{
-    MockERC20 public immutable token;
-    YieldStrategyAdapter public immutable strategy;
-    ManagedYieldVault public immutable vault;
-    address public immutable admin;
-    address public immutable treasury;
-    address[3] public actors;
-    uint256 public immutable unit;
-
-    bool public roundingLeakDetected;
-    bool public feeSweepOverdrew;
+    MockERC20 public asset;
+    NestedYieldSubVault public subVault;
+    StrategyAllocationRouter public router;
+    CooldownRedemptionDesk public desk;
+    ManagedYieldVault public vault;
+    address[] public actors;
 
     constructor(
-        MockERC20 _token,
-        YieldStrategyAdapter _strategy,
-        ManagedYieldVault _vault,
-        address _treasury,
-        address[3] memory _actors,
-        uint256 _unit
+        MockERC20 asset_,
+        NestedYieldSubVault subVault_,
+        StrategyAllocationRouter router_,
+        CooldownRedemptionDesk desk_,
+        ManagedYieldVault vault_
     ) {{
-        token = _token;
-        strategy = _strategy;
-        vault = _vault;
-        admin = msg.sender;
-        treasury = _treasury;
-        actors = _actors;
-        unit = _unit;
+        asset = asset_;
+        subVault = subVault_;
+        router = router_;
+        desk = desk_;
+        vault = vault_;
+        actors.push(address(0xA11CE));
+        actors.push(address(0xB0B));
+        actors.push(address(0xCA11));
     }}
 
-    function _vm() internal pure returns (VmLikeVault) {{
-        return VmLikeVault(address(uint160(uint256(keccak256("hevm cheat code")))));
+    function _actor(uint256 seed) internal view returns (address) {{
+        return actors[seed % actors.length];
     }}
 
-    function actDeposit(uint8 idxRaw, uint96 amtRaw) external {{
-        address u = actors[idxRaw % 3];
-        uint256 amt = (uint256(amtRaw) % (20_000 * unit)) + unit;
-        if (token.balanceOf(u) < amt) return;
-        _vm().prank(u);
-        try vault.deposit(amt, u) {{}} catch {{}}
+    function actDeposit(uint256 actorSeed, uint256 rawAmount) external {{
+        address user = _actor(actorSeed);
+        uint256 amount = (rawAmount % (500 * UNIT)) + (10 * UNIT);
+        if (asset.balanceOf(user) < amount) return;
+        vm.startPrank(user);
+        asset.approve(address(vault), amount);
+        try vault.deposit(amount, user) {{}} catch {{}}
+        vm.stopPrank();
     }}
 
-    function actWithdraw(uint8 idxRaw, uint96 amtRaw) external {{
-        address u = actors[idxRaw % 3];
-        uint256 maxIdle = vault.trackedIdle();
-        if (maxIdle == 0) return;
-        uint256 amt = (uint256(amtRaw) % maxIdle) + 1;
-        uint256 previewShares = vault.previewWithdraw(amt);
-        if (previewShares == 0) {{
-            roundingLeakDetected = true;
-        }}
-        _vm().prank(u);
-        try vault.withdraw(amt, u) {{}} catch {{}}
-    }}
-
-    function actRedeem(uint8 idxRaw, uint96 shareRaw) external {{
-        address u = actors[idxRaw % 3];
-        uint256 bal = vault.sharesOf(u);
+    function actRedeem(uint256 actorSeed, uint256 pct) external {{
+        address user = _actor(actorSeed);
+        uint256 bal = vault.balanceOf(user);
         if (bal == 0) return;
-        uint256 sh = (uint256(shareRaw) % bal) + 1;
-        _vm().prank(u);
-        try vault.redeem(sh, u) {{}} catch {{}}
+        uint256 shares = (bal * ((pct % 80) + 10)) / 100;
+        if (shares == 0) return;
+        vm.prank(user);
+        try vault.redeem(shares, user) {{}} catch {{}}
     }}
 
-    function actDonate(uint8 idxRaw, uint96 amtRaw) external {{
-        address u = actors[idxRaw % 3];
-        uint256 amt = (uint256(amtRaw) % (5_000 * unit)) + 1;
-        if (token.balanceOf(u) < amt) return;
-        _vm().prank(u);
-        try token.transfer(address(vault), amt) {{}} catch {{}}
-    }}
-
-    function actAllocate(uint96 amtRaw) external {{
-        uint256 idle = vault.trackedIdle();
-        if (idle < unit) return;
-        uint256 amt = (uint256(amtRaw) % idle) + 1;
-        _vm().prank(admin);
+    function actAllocate(uint256 pct) external {{
+        uint256 idle = vault.idleTrackedAssets();
+        if (idle < 10 * UNIT) return;
+        uint256 amt = (idle * ((pct % 50) + 10)) / 100;
         try vault.allocateToStrategy(amt) {{}} catch {{}}
     }}
 
-    function actRecallAndHarvest(uint96 yieldRaw) external {{
-        uint256 dep = strategy.totalDeployed();
-        if (dep == 0) return;
-        uint256 y = (uint256(yieldRaw) % (1_000 * unit)) + 1;
-        token.mint(address(strategy), y);
-        _vm().prank(admin);
-        try vault.harvestYield(y) {{}} catch {{}}
-        _vm().prank(admin);
-        try vault.recallFromStrategy(dep / 2 + 1) {{}} catch {{}}
+    function actYield(uint256 rawYield) external {{
+        if (subVault.totalSubShares() == 0) return;
+        uint256 y = (rawYield % (40 * UNIT)) + UNIT;
+        if (asset.balanceOf(address(this)) < y) return;
+        asset.approve(address(subVault), y);
+        try subVault.accrueYield(y) {{}} catch {{}}
     }}
 
-    function actSweepFees() external {{
-        uint256 feesBefore = vault.accruedFees();
-        if (feesBefore == 0) return;
-        _vm().prank(admin);
-        try vault.sweepProtocolFees(treasury) returns (uint256 swept) {{
-            if (swept > feesBefore) {{
-                feeSweepOverdrew = true;
-            }}
+    function actStartCooldown(uint256 actorSeed, uint256 pct) external {{
+        address user = _actor(actorSeed);
+        uint256 bal = vault.balanceOf(user);
+        if (bal == 0) return;
+        uint256 shares = (bal * ((pct % 50) + 10)) / 100;
+        if (shares == 0) return;
+        vm.prank(user);
+        try desk.startCooldown(shares) {{}} catch {{}}
+    }}
+
+    function actFinalizeCooldown(uint256 actorSeed) external {{
+        address user = _actor(actorSeed);
+        vm.warp(block.timestamp + {cd} + 1);
+        vm.prank(user);
+        try desk.finalizeCooldown(user) {{}} catch {{}}
+    }}
+
+    function actLockAndEmergency(uint256 actorSeed) external {{
+        address user = _actor(actorSeed);
+        uint256 bal = vault.balanceOf(user);
+        if (bal < 5 * UNIT) return;
+        vm.startPrank(user);
+        try desk.lockPosition(bal / 3, {cd} * 2) {{
+            try desk.emergencyUnlock(user) {{}} catch {{}}
         }} catch {{}}
+        vm.stopPrank();
+    }}
+
+    function actCrystallize() external {{
+        try vault.crystallizeFees() {{}} catch {{}}
     }}
 }}
 
-contract VaultYieldInvariantTest is TestBase {{
-    MockERC20 internal token;
-    VaultAccessControl internal access;
-    YieldStrategyAdapter internal strategy;
-    ManagedYieldVault internal vault;
-    VaultYieldHandler internal handler;
-
-    address[3] internal actors;
-    address internal treasury = address(0x3099);
+contract VaultInvariantTest is TestBase {{
     uint256 internal constant UNIT = {unit};
+    address internal constant FEE_RECIP = address(0xFEE1);
+
+    MockERC20 internal asset;
+    VaultAccessControl internal ac;
+    VaultComplianceRegistry internal compliance;
+    VaultOutflowGuard internal outflowGuard;
+    NestedYieldSubVault internal subVault;
+    StrategyAllocationRouter internal router;
+    VaultFeeController internal feeCtrl;
+    CooldownRedemptionDesk internal desk;
+    ManagedYieldVault internal vault;
+    VaultInvariantHandler internal handler;
 
     function setUp() public {{
-        actors[0] = address(0x3001);
-        actors[1] = address(0x3002);
-        actors[2] = address(0x3003);
+        vm.warp(1_700_000_000);
+        asset = new MockERC20("Yield Asset", "YLD", {dec});
+        ac = new VaultAccessControl(address(this));
+        compliance = new VaultComplianceRegistry(address(ac));
+        outflowGuard = new VaultOutflowGuard(address(ac));
+        subVault = new NestedYieldSubVault(address(asset));
+        router = new StrategyAllocationRouter(address(asset), address(ac), address(subVault));
+        feeCtrl = new VaultFeeController(address(ac), FEE_RECIP);
+        desk = new CooldownRedemptionDesk(address(ac));
+        vault = new ManagedYieldVault(
+            "Managed Yield Share",
+            "myYLD",
+            address(asset),
+            address(ac),
+            address(compliance),
+            address(outflowGuard),
+            address(router),
+            address(feeCtrl)
+        );
+        router.setVault(address(vault));
+        feeCtrl.setVault(address(vault));
+        desk.setVault(address(vault));
+        vault.setCooldownDesk(address(desk));
+        outflowGuard.setAuthorizedCaller(address(vault));
+        outflowGuard.configureOutflowGuard(1 days, 10_000);
 
-        token = new MockERC20("{token_name}", "{token_sym}", {decimals});
-        access = new VaultAccessControl();
-        strategy = new YieldStrategyAdapter(address(token));
-        vault = new ManagedYieldVault(address(token), address(strategy), address(access), {fee_bps});
-        strategy.setVault(address(vault));
+        handler = new VaultInvariantHandler(asset, subVault, router, desk, vault);
+        ac.grantRole(ac.STRATEGIST_ROLE(), address(handler));
+        ac.grantRole(ac.FEE_MANAGER_ROLE(), address(handler));
 
-        for (uint256 i = 0; i < 3; i++) {{
-            token.mint(actors[i], 500_000 * UNIT);
-            vm.prank(actors[i]);
-            token.approve(address(vault), type(uint256).max);
-        }}
+        asset.mint(address(0xA11CE), 50_000 * UNIT);
+        asset.mint(address(0xB0B), 50_000 * UNIT);
+        asset.mint(address(0xCA11), 50_000 * UNIT);
+        asset.mint(address(handler), 50_000 * UNIT);
 
-        vm.prank(actors[0]);
-        vault.deposit(50_000 * UNIT, actors[0]);
-
-        handler = new VaultYieldHandler(token, strategy, vault, treasury, actors, UNIT);
         targetContract(address(handler));
     }}
 
-    function invariant_vaultSolvencyAndFairAccounting() public view {{
-        uint256 vaultBal = token.balanceOf(address(vault));
-        uint256 stratBal = token.balanceOf(address(strategy));
-        uint256 ta = vault.totalAssets();
-        uint256 fees = vault.accruedFees();
-
-        assertGe(vaultBal, vault.trackedIdle() + fees, "vault liquid balance below trackedIdle + accruedFees");
-        assertGe(vaultBal + stratBal, ta + fees, "combined balance below totalAssets + accruedFees");
-        assertGe(ta, vault.trackedIdle() + strategy.totalDeployed(), "totalAssets omitted deployed capital");
-        assertFalse(handler.roundingLeakDetected(), "rounding leak allowed 0-share withdrawal");
-        assertFalse(handler.feeSweepOverdrew(), "fee sweep drained beyond accruedFees");
+    function invariant_vaultConservationAndSecurity() public view {{
+        uint256 sumBalances = vault.balanceOf(address(0xA11CE))
+            + vault.balanceOf(address(0xB0B))
+            + vault.balanceOf(address(0xCA11))
+            + vault.balanceOf(address(desk))
+            + vault.balanceOf(FEE_RECIP);
+        assertEq(sumBalances, vault.totalSupply(), "share conservation");
+        assertGe(asset.balanceOf(address(vault)), vault.idleTrackedAssets(), "idle custody backed");
+        assertLe(desk.totalCoolingShares() + desk.totalLockedShares(), vault.totalSupply(), "escrow <= supply");
+        assertGe(vault.balanceOf(address(desk)), desk.totalCoolingShares() + desk.totalLockedShares(), "desk holds escrowed shares");
     }}
 }}
 """
 
 
-def build_vault_yield_bundle(variant: GeneratorVariant, suite: str = "train_generated") -> GeneratedTaskBundle:
-    decimals = int(variant.params["decimals"])
-    fee_bps = int(variant.params["fee_bps"])
-    token_name = str(variant.params["token_name"])
-    token_sym = str(variant.params["token_sym"])
-    active_bugs = set(variant.bugs)
+def _render_prompt(variant: GeneratorVariant) -> str:
+    p = variant.params
+    sub = variant.subsystems
+    return (
+        f"Audit and remediate the multi-contract yield vault protocol in `src/` ({p['decimals']}-decimal underlying asset). "
+        f"The system comprises `ManagedYieldVault`, `StrategyAllocationRouter`, `NestedYieldSubVault`, `VaultFeeController` "
+        f"({sub['fee_mode']} mode, performance fee {p['perf_fee_bps']} bps, per-crystallization cap {p['max_fee_bps']} bps), "
+        f"`CooldownRedemptionDesk` ({sub['redemption_mode']} mode, {p['cooldown_sec']}s cooldown), `VaultOperationsRouter`, "
+        f"`VaultComplianceRegistry`, `VaultOutflowGuard`, `VaultAccessControl`, `VaultMathLib`, and `VaultTelemetryLens`. "
+        "Review all cross-contract custody, share-conversion, sub-vault allocation, fee high-water-mark, cooldown/lock escrow, "
+        "emergency forfeiture, and compliance transfer paths. Fix every vulnerability while preserving existing public interfaces "
+        "and keeping `test/VaultProtocol.t.sol` passing."
+    )
 
-    common_src = {
-        "src/MockERC20.sol": MOCK_ERC20_SOL,
-        "src/VaultAccessControl.sol": _vault_access_control_sol(),
-        "src/VaultMathLib.sol": _vault_math_lib_sol(),
-        "src/YieldStrategyAdapter.sol": _yield_strategy_adapter_sol(),
-        "src/VaultFeeCollector.sol": _vault_fee_collector_sol(),
-        "src/VaultRouter.sol": _vault_router_sol(),
-        "src/VaultLens.sol": _vault_lens_sol(),
-    }
+
+def build_vault_yield_bundle(variant: GeneratorVariant, suite: str = "train_generated") -> GeneratedTaskBundle:
+    sec_sol, sec_ids = _render_security_test(variant)
+    inv_sol = _render_invariant_test(variant)
+
+    ac_sol = render_access_control("VaultAccessControl", ("STRATEGIST_ROLE", "KEEPER_ROLE", "FEE_MANAGER_ROLE"))
+    math_sol = render_math_lib("VaultMathLib")
+    comp_sol = render_compliance_registry("VaultComplianceRegistry", "VaultAccessControl")
+    outflow_sol = render_outflow_guard("VaultOutflowGuard", "VaultAccessControl")
+    sub_sol = _render_sub_vault()
+    ops_sol = _render_ops_router()
+    lens_sol = _render_lens()
 
     repo_files = {
         "foundry.toml": FOUNDRY_TOML,
-        **common_src,
-        "src/ManagedYieldVault.sol": _managed_yield_vault_sol(active_bugs),
+        "src/MockERC20.sol": MOCK_ERC20_SOL,
+        "src/VaultMathLib.sol": math_sol,
+        "src/VaultAccessControl.sol": ac_sol,
+        "src/VaultComplianceRegistry.sol": comp_sol,
+        "src/VaultOutflowGuard.sol": outflow_sol,
+        "src/NestedYieldSubVault.sol": sub_sol,
+        "src/StrategyAllocationRouter.sol": _render_strategy_router(variant, buggy=True),
+        "src/VaultFeeController.sol": _render_fee_controller(variant, buggy=True),
+        "src/CooldownRedemptionDesk.sol": _render_cooldown_desk(variant, buggy=True),
+        "src/ManagedYieldVault.sol": _render_managed_vault(variant, buggy=True),
+        "src/VaultOperationsRouter.sol": ops_sol,
+        "src/VaultTelemetryLens.sol": lens_sol,
         "test/TestBase.sol": TEST_BASE_SOL,
-        "test/VaultYield.t.sol": _visible_test_sol(decimals, fee_bps, token_name, token_sym),
+        "test/VaultProtocol.t.sol": _render_smoke_test(variant),
     }
 
     solution_files = {
-        "src/ManagedYieldVault.sol": _managed_yield_vault_sol(set()),
+        "src/StrategyAllocationRouter.sol": _render_strategy_router(variant, buggy=False),
+        "src/VaultFeeController.sol": _render_fee_controller(variant, buggy=False),
+        "src/CooldownRedemptionDesk.sol": _render_cooldown_desk(variant, buggy=False),
+        "src/ManagedYieldVault.sol": _render_managed_vault(variant, buggy=False),
     }
 
     verifier_files = {
-        "VaultYieldSecurity.t.sol": _security_verifier_sol(decimals, fee_bps, token_name, token_sym),
-        "VaultYieldInvariant.t.sol": _invariant_verifier_sol(decimals, fee_bps, token_name, token_sym),
+        "VaultSecurity.t.sol": sec_sol,
+        "VaultInvariant.t.sol": inv_sol,
     }
 
     editable_paths = (
         "src/ManagedYieldVault.sol",
-        "src/YieldStrategyAdapter.sol",
+        "src/StrategyAllocationRouter.sol",
+        "src/VaultFeeController.sol",
+        "src/CooldownRedemptionDesk.sol",
+        "src/NestedYieldSubVault.sol",
+        "src/VaultOperationsRouter.sol",
+        "src/VaultComplianceRegistry.sol",
+        "src/VaultOutflowGuard.sol",
+        "src/VaultTelemetryLens.sol",
         "src/VaultMathLib.sol",
-        "src/VaultAccessControl.sol",
-        "src/VaultFeeCollector.sol",
-        "src/VaultRouter.sol",
-        "src/VaultLens.sol",
     )
 
-    pass_to_pass = (
-        "VaultYieldTest::test_basicDepositAndRedeemRoundTrip",
-        "VaultYieldTest::test_strategyAllocationRecallAndYieldHarvest",
-        "VaultYieldTest::test_routerDepositWithSlippage",
+    p2p = (
+        "VaultProtocolTest::test_smokeDepositAllocateAndRedeem",
+        "VaultProtocolTest::test_smokeCooldownAndLens",
     )
-
-    fail_to_pass = (
-        "VaultYieldSecurityTest::test_firstDepositorDonationCannotStealVictimDeposit",
-        "VaultYieldSecurityTest::test_mintAndWithdrawRoundInVaultFavor",
-        "VaultYieldSecurityTest::test_strategyDeploymentDoesNotDiluteSharePrice",
-        "VaultYieldSecurityTest::test_feeSweepCannotDrainLpPrincipal",
-        "VaultYieldInvariantTest::invariant_vaultSolvencyAndFairAccounting",
-    )
-
-    required_baseline_failures = tuple(BUG_TO_TEST[b] for b in variant.bugs)
-
-    prompt = (
-        "Perform a pre-launch security audit of the multi-contract pooled yield vault and strategy allocation "
-        "protocol in `src/`.\n\n"
-        "Protocol overview:\n"
-        "- `ManagedYieldVault` accepts ERC20 deposits, mints proportional LP shares, supports exact-asset and "
-        "exact-share exits, allocates idle capital to `YieldStrategyAdapter`, harvests strategy yield with a "
-        "basis-point performance fee, and lets governance sweep protocol fees.\n"
-        "- `VaultRouter` provides slippage-checked user deposit entrypoints; `VaultAccessControl`, "
-        "`VaultMathLib`, `VaultFeeCollector`, and `VaultLens` provide governance, math, treasury tracking, "
-        "and read-only telemetry.\n\n"
-        "Audit the entire codebase in `src/` and fix every share-accounting, rounding, custody, and solvency "
-        "vulnerability across all contracts. Preserve all existing constructor and external signatures and "
-        "verify all tests in `test/VaultYield.t.sol` pass with `forge test`."
-    )
+    f2p = sec_ids + ("VaultInvariantTest::invariant_vaultConservationAndSecurity",)
 
     return GeneratedTaskBundle(
         variant=variant,
         suite=suite,
-        difficulty="hard",
-        prompt=prompt,
+        difficulty="medium" if variant.tier == 1 else "hard",
+        prompt=_render_prompt(variant),
         editable_paths=editable_paths,
-        pass_to_pass=pass_to_pass,
-        fail_to_pass=fail_to_pass,
-        required_baseline_failures=required_baseline_failures,
+        pass_to_pass=p2p,
+        fail_to_pass=f2p,
+        required_baseline_failures=sec_ids,
         repo_files=repo_files,
         verifier_files=verifier_files,
         solution_files=solution_files,
