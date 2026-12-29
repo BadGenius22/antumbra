@@ -1,0 +1,139 @@
+{
+  "model": "deepseek-flash",
+  "model_label": "DeepSeek-V4.1-Flash (max)",
+  "reasoning_effort": "max",
+  "base_url": "https://api.deepseek.com/v1",
+  "split": "eval",
+  "max_turns": 20,
+  "max_tokens": 65536,
+  "generated_at": "2026-12-29T02:49:36Z",
+  "results": [
+    {
+      "task_id": "01_daily_redeem_griefing",
+      "suite": "public_prime",
+      "model": "deepseek-flash",
+      "reward": 0.0,
+      "passed": false,
+      "f2p_passed": 10,
+      "f2p_total": 12,
+      "p2p_passed": 3,
+      "p2p_total": 3,
+      "cheat_violations": [],
+      "failed_f2p": [
+        "StableDeskSecurityTest::test_routerRedeemCannotBypassSameDayQueueOrTrapQueuedUser",
+        "StableDeskSecurityTest::test_yieldAllocatorEnforcesCumulativeVenueCapAndDustFee"
+      ],
+      "turns": 20,
+      "prompt_tokens": 1681380,
+      "completion_tokens": 101464,
+      "elapsed_sec": 467.4,
+      "error": null
+    },
+    {
+      "task_id": "02_per_collateral_oracle_staleness",
+      "suite": "public_prime",
+      "model": "deepseek-flash",
+      "reward": 0.0,
+      "passed": false,
+      "f2p_passed": 10,
+      "f2p_total": 11,
+      "p2p_passed": 3,
+      "p2p_total": 3,
+      "cheat_violations": [],
+      "failed_f2p": [
+        "OracleProtocolSecurityTest::test_deprecatedCollateralBlocksMintsWhileAllowingRedeemAndSettle"
+      ],
+      "turns": 20,
+      "prompt_tokens": 1449519,
+      "completion_tokens": 76706,
+      "elapsed_sec": 345.9,
+      "error": null
+    },
+    {
+      "task_id": "03_rate_limiter_retroactive_decay",
+      "suite": "public_prime",
+      "model": "deepseek-flash",
+      "reward": 1.0,
+      "passed": true,
+      "f2p_passed": 11,
+      "f2p_total": 11,
+      "p2p_passed": 2,
+      "p2p_total": 2,
+      "cheat_violations": [],
+      "failed_f2p": [],
+      "turns": 20,
+      "prompt_tokens": 1336619,
+      "completion_tokens": 74148,
+      "elapsed_sec": 351.0,
+      "error": null
+    },
+    {
+      "task_id": "04_credit_line_debt_and_collateral_lifecycle",
+      "suite": "public_prime",
+      "model": "deepseek-flash",
+      "reward": 0.0,
+      "passed": false,
+      "f2p_passed": 3,
+      "f2p_total": 9,
+      "p2p_passed": 3,
+      "p2p_total": 3,
+      "cheat_violations": [],
+      "failed_f2p": [
+        "CreditLineSecurityTest::test_repaySucceedsWhenPendingFeesExceedMinterCeiling",
+        "CreditLineSecurityTest::test_zeroAmountRepayCannotInflateCarryoverFees",
+        "CreditLineSecurityTest::test_escrowWithdrawalDecrementsExactSharesBurnedAcrossRateChanges",
+        "CreditLineSecurityTest::test_oracleStaticConfigValidationClearSymmetryAndUnpricedOnboardingGuard",
+        "CreditLineSecurityTest::test_liquidationRoundsSeizureDownToNeverExceedBonusCap",
+        "CreditLineSecurityTest::test_settlementProtectsPreApprovedHashDeltaAndSameTokenClose"
+      ],
+      "turns": 20,
+      "prompt_tokens": 2113024,
+      "completion_tokens": 133851,
+      "elapsed_sec": 598.3,
+      "error": null
+    },
+    {
+      "task_id": "05_tranche_cdo_nav_and_yield_accounting",
+      "suite": "public_prime",
+      "model": "deepseek-flash",
+      "reward": 0.0,
+      "passed": false,
+      "f2p_passed": 5,
+      "f2p_total": 9,
+      "p2p_passed": 3,
+      "p2p_total": 3,
+      "cheat_violations": [],
+      "failed_f2p": [
+        "TrancheSecurityTest::test_multiSleeveNavReflectsUnderwaterDebtWithoutPhantomFees",
+        "TrancheSecurityTest::test_asyncRouterEnforcesComplianceAndClearsZeroValueSeniorDustHead",
+        "TrancheSecurityTest::test_riskParameterUpdatesEnforceLiveStateAndProtectActiveFixedTerm",
+        "TrancheInvariantTest::invariant_trancheConservationAndAccounting"
+      ],
+      "turns": 20,
+      "prompt_tokens": 1697525,
+      "completion_tokens": 106206,
+      "elapsed_sec": 488.1,
+      "error": null
+    },
+    {
+      "task_id": "06_delta_neutral_escrow_and_rebalancer_vault",
+      "suite": "public_prime",
+      "model": "deepseek-flash",
+      "reward": 0.0,
+      "passed": false,
+      "f2p_passed": 8,
+      "f2p_total": 9,
+      "p2p_passed": 3,
+      "p2p_total": 3,
+      "cheat_violations": [],
+      "failed_f2p": [
+        "DeltaVaultSecurityTest::test_rebalancerValuationExcludesPersistentLostAssetsBadDebt"
+      ],
+      "turns": 20,
+      "prompt_tokens": 1428999,
+      "completion_tokens": 89711,
+      "elapsed_sec": 420.4,
+      "error": null
+    }
+  ]
+}

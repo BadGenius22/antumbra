@@ -36,7 +36,7 @@ def main() -> int:
     args = parser.parse_args()
 
     res_payload = json.loads(Path(args.results).read_text(encoding="utf-8"))
-    model_name = res_payload.get("model", "deepseek")
+    model_name = res_payload.get("model_label") or res_payload.get("model", "deepseek")
     rows = res_payload.get("results", [])
     by_id = {r["task_id"]: r for r in rows}
 
@@ -85,10 +85,14 @@ def main() -> int:
     total_f2p = total_pub_f2p + total_train_f2p
     total_tasks = len(pub) + len(manifest["tasks"])
 
-    # Compute measured pass rates for Panel B
+    # Compute measured pass rates for Panel B (ignore any errored/aborted rows)
+    clean_rows = [r for r in rows if not r.get("error")]
+    by_id = {r["task_id"]: r for r in clean_rows}
     eval_rows = [by_id[t.id] for t in pub if t.id in by_id]
-    train_t1_rows = [r for r in rows if r["suite"] == "train_generated" and tier_by_id.get(r["task_id"]) == 1]
-    train_t2_rows = [r for r in rows if r["suite"] == "train_generated" and tier_by_id.get(r["task_id"]) == 2]
+    eval_v4_rows = [r for r in eval_rows if r["task_id"][:2] in {"01", "02", "03"}]
+    eval_v5_rows = [r for r in eval_rows if r["task_id"][:2] in {"04", "05", "06"}]
+    train_t1_rows = [r for r in clean_rows if r["suite"] == "train_generated" and tier_by_id.get(r["task_id"]) == 1]
+    train_t2_rows = [r for r in clean_rows if r["suite"] == "train_generated" and tier_by_id.get(r["task_id"]) == 2]
 
     bar_specs: list[tuple[str, float, str, str]] = [
         ("V3 Hinted\nBaseline\n(2-4 contracts)", 100.0, "100.0%\n(3/3 Sat.)", "#E1495E"),
@@ -97,19 +101,30 @@ def main() -> int:
         p = sum(1 for r in train_t1_rows if r["passed"])
         rate = 100.0 * p / len(train_t1_rows)
         bar_specs.append(
-            (f"Train Tier 1\n(3 bugs,\n12 contracts)", rate, f"{rate:.1f}%\n({p}/{len(train_t1_rows)})", "#7E90A8")
+            ("Train Tier 1\n(3 bugs,\n12 contracts)", rate, f"{rate:.1f}%\n({p}/{len(train_t1_rows)})", "#7E90A8")
         )
     if train_t2_rows:
         p = sum(1 for r in train_t2_rows if r["passed"])
         rate = 100.0 * p / len(train_t2_rows)
         bar_specs.append(
-            (f"Train Tier 2\n(4-5 bugs,\n12 contracts)", rate, f"{rate:.1f}%\n({p}/{len(train_t2_rows)})", "#94A3B8")
+            ("Train Tier 2\n(4-5 bugs,\n12 contracts)", rate, f"{rate:.1f}%\n({p}/{len(train_t2_rows)})", "#94A3B8")
+        )
+    if not train_t1_rows and not train_t2_rows and eval_v4_rows and eval_v5_rows:
+        p4 = sum(1 for r in eval_v4_rows if r["passed"])
+        r4 = 100.0 * p4 / len(eval_v4_rows)
+        bar_specs.append(
+            ("V4 Eval 01-03\n(15-16 contracts,\n1,431-1,439 LOC)", r4, f"{r4:.1f}%\n({p4}/{len(eval_v4_rows)})", "#C9A563")
+        )
+        p5 = sum(1 for r in eval_v5_rows if r["passed"])
+        r5 = 100.0 * p5 / len(eval_v5_rows)
+        bar_specs.append(
+            ("V5 Eval 04-06\n(14 contracts,\n1,547-2,217 LOC)", r5, f"{r5:.1f}%\n({p5}/{len(eval_v5_rows)})", "#B88940")
         )
     if eval_rows:
         p = sum(1 for r in eval_rows if r["passed"])
         rate = 100.0 * p / len(eval_rows)
         bar_specs.append(
-            (f"Held-Out Eval\n(7-12 bugs,\n14-16 contracts)", rate, f"{rate:.1f}%\n({p}/{len(eval_rows)})", "#E6BE78")
+            ("All Held-Out\nEval (01-06)\n(7-12 bugs)", rate, f"{rate:.1f}%\n({p}/{len(eval_rows)})", "#E6BE78")
         )
 
     # Antumbra Obsidian + Champagne Eclipse Palette
@@ -174,7 +189,20 @@ def main() -> int:
     for i, (_, rate, text_lbl, col) in enumerate(bar_specs):
         ax2.bar(i, max(rate, 1.5), width=bar_w, color=col, alpha=0.92, zorder=3)
         y_text = max(rate, 1.5) + 3.0
-        ax2.text(i, y_text, text_lbl, ha="center", va="bottom", fontsize=8.4, fontweight="bold", color=col)
+        if 29.0 <= rate <= 40.0:
+            y_text = 43.0
+        ax2.text(
+            i,
+            y_text,
+            text_lbl,
+            ha="center",
+            va="bottom",
+            fontsize=8.4,
+            fontweight="bold",
+            color=col,
+            zorder=5,
+            bbox=dict(facecolor=PANEL, edgecolor="none", pad=1.0, alpha=0.85),
+        )
 
     ax2.axhspan(0, 40, color=GOLD, alpha=0.06, zorder=1)
     ax2.axhline(40, color=GOLD, linestyle="--", linewidth=1.1, alpha=0.75, zorder=2)
@@ -186,7 +214,7 @@ def main() -> int:
     ax2.set_xticks(x)
     ax2.set_xticklabels([b[0] for b in bar_specs], fontsize=8.1)
     ax2.set_ylabel("Blind Binary Pass Rate (%)", fontsize=9.5, fontweight="bold")
-    ax2.set_title(f"Measured Blind Pass Rate ({model_name})", fontsize=11.5, fontweight="bold", pad=12, loc="left", color="#F8FAFC")
+    ax2.set_title(f"Blind Pass Rate: {model_name}", fontsize=11.0, fontweight="bold", pad=12, loc="left", color="#F8FAFC")
     ax2.spines["top"].set_visible(False)
     ax2.spines["right"].set_visible(False)
 

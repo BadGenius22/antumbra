@@ -29,7 +29,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from core.grader import grade_workspace
+from core.grader import grade_workspace, resolve_forge_binary
 from core.models import TaskSpec, discover_tasks
 
 TRAIN_SAMPLE_IDS = (
@@ -178,7 +178,7 @@ def _exec_tool(ws: Path, name: str, args: dict[str, Any]) -> str:
 
         if name == "run_forge":
             sub = str(args.get("subcommand", "test"))
-            cmd = ["forge", sub, "--offline"]
+            cmd = [resolve_forge_binary(), sub, "--offline"]
             if sub == "test" and args.get("match_test"):
                 cmd.extend(["--match-test", str(args["match_test"])])
             proc = subprocess.run(
@@ -206,6 +206,7 @@ def _chat_completion(
     messages: list[dict[str, Any]],
     max_tokens: int,
     timeout: int,
+    reasoning_effort: str = "",
 ) -> dict[str, Any]:
     url = base_url.rstrip("/") + "/chat/completions"
     payload: dict[str, Any] = {
@@ -215,6 +216,8 @@ def _chat_completion(
         "tool_choice": "auto",
         "max_tokens": max_tokens,
     }
+    if reasoning_effort:
+        payload["reasoning_effort"] = reasoning_effort
     data = json.dumps(payload).encode("utf-8")
     headers = {
         "Content-Type": "application/json",
@@ -222,22 +225,22 @@ def _chat_completion(
     }
 
     last_err: Exception | None = None
-    for attempt in range(4):
+    for attempt in range(6):
         req = urllib.request.Request(url, data=data, headers=headers, method="POST")
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as err:
             body = err.read().decode("utf-8", errors="replace")
-            if err.code in {429, 500, 502, 503, 504} and attempt < 3:
-                time.sleep(2.0 * (attempt + 1))
+            if err.code in {429, 500, 502, 503, 504} and attempt < 5:
+                time.sleep(min(60.0, 3.0 * (2**attempt)))
                 last_err = RuntimeError(f"HTTP {err.code}: {body[:500]}")
                 continue
             raise RuntimeError(f"HTTP {err.code}: {body[:800]}") from err
         except Exception as exc:
             last_err = exc
-            if attempt < 3:
-                time.sleep(2.0 * (attempt + 1))
+            if attempt < 5:
+                time.sleep(min(60.0, 3.0 * (2**attempt)))
                 continue
             raise
     raise RuntimeError(f"API request failed after retries: {last_err}")
@@ -252,6 +255,7 @@ def run_single_task(
     max_turns: int,
     max_tokens: int,
     timeout: int,
+    reasoning_effort: str = "",
 ) -> dict[str, Any]:
     started = time.time()
     prompt_tokens = 0
@@ -278,7 +282,15 @@ def run_single_task(
         try:
             for turn in range(1, max_turns + 1):
                 turns_used = turn
-                resp = _chat_completion(base_url, api_key, model, messages, max_tokens, timeout)
+                resp = _chat_completion(
+                    base_url,
+                    api_key,
+                    model,
+                    messages,
+                    max_tokens,
+                    timeout,
+                    reasoning_effort=reasoning_effort,
+                )
                 usage = resp.get("usage") or {}
                 prompt_tokens += int(usage.get("prompt_tokens") or 0)
                 completion_tokens += int(usage.get("completion_tokens") or 0)
@@ -385,12 +397,14 @@ def main() -> int:
         help="Task split to evaluate (default: eval_and_sample = 6 held-out eval + 10 train sample).",
     )
     parser.add_argument("--tasks", default="", help="Comma-separated list of explicit task IDs.")
-    parser.add_argument("--model", default="deepseek-reasoner", help="Model ID (default: deepseek-reasoner).")
+    parser.add_argument("--model", default="deepseek-flash", help="Model ID (default: deepseek-flash).")
+    parser.add_argument("--model-label", default="", help="Optional human-readable label for charts/reports.")
+    parser.add_argument("--reasoning-effort", default="", help="Optional reasoning_effort (e.g. low, high, max).")
     parser.add_argument("--base-url", default="https://api.deepseek.com/v1", help="OpenAI-compatible base URL.")
     parser.add_argument("--api-key-env", default="DEEPSEEK_API_KEY", help="Env var name holding the API key.")
-    parser.add_argument("--max-turns", type=int, default=24, help="Max agent turns per task.")
-    parser.add_argument("--max-tokens", type=int, default=32768, help="Max output tokens per turn.")
-    parser.add_argument("--timeout", type=int, default=240, help="Per-request HTTP timeout seconds.")
+    parser.add_argument("--max-turns", type=int, default=20, help="Max agent turns per task.")
+    parser.add_argument("--max-tokens", type=int, default=65536, help="Max output tokens per turn.")
+    parser.add_argument("--timeout", type=int, default=600, help="Per-request HTTP timeout seconds.")
     parser.add_argument("--jobs", type=int, default=3, help="Parallel worker threads.")
     parser.add_argument("--out", default="eval_results.json", help="Output JSON path.")
     parser.add_argument("--resume", action="store_true", help="Skip task IDs already present in --out.")
@@ -404,16 +418,20 @@ def main() -> int:
     tasks = select_tasks(args.split, explicit)
 
     out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     existing: dict[str, dict[str, Any]] = {}
     if args.resume and out_path.is_file():
         prev = json.loads(out_path.read_text(encoding="utf-8"))
         for row in prev.get("results", []):
-            existing[row["task_id"]] = row
+            # Only reuse completed rows without API/billing errors when resuming.
+            if not row.get("error"):
+                existing[row["task_id"]] = row
 
     pending = [t for t in tasks if t.id not in existing]
     print(
-        f"Running blind eval: model={args.model} split={args.split} "
-        f"total={len(tasks)} pending={len(pending)} jobs={args.jobs}"
+        f"Running blind eval: model={args.model} reasoning_effort={args.reasoning_effort or 'default'} "
+        f"split={args.split} total={len(tasks)} pending={len(pending)} jobs={args.jobs}",
+        flush=True,
     )
 
     results_by_id = dict(existing)
@@ -422,6 +440,10 @@ def main() -> int:
         ordered = [results_by_id[t.id] for t in tasks if t.id in results_by_id]
         payload = {
             "model": args.model,
+            "model_label": args.model_label or (
+                f"{args.model} ({args.reasoning_effort})" if args.reasoning_effort else args.model
+            ),
+            "reasoning_effort": args.reasoning_effort,
             "base_url": args.base_url,
             "split": args.split,
             "max_turns": args.max_turns,
@@ -431,6 +453,7 @@ def main() -> int:
         }
         out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
+    billing_error: str | None = None
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
         fut_map = {
             pool.submit(
@@ -442,11 +465,19 @@ def main() -> int:
                 max_turns=args.max_turns,
                 max_tokens=args.max_tokens,
                 timeout=args.timeout,
+                reasoning_effort=args.reasoning_effort,
             ): t
             for t in pending
         }
         for fut in concurrent.futures.as_completed(fut_map):
             row = fut.result()
+            err = row.get("error") or ""
+            if "HTTP 402" in err or "insufficient_balance_error" in err:
+                billing_error = err
+                print(f"[ABORT] {row['suite']}/{row['task_id']} | billing error (not saved): {err[:160]}", flush=True)
+                for f in fut_map:
+                    f.cancel()
+                continue
             results_by_id[row["task_id"]] = row
             status = "PASS" if row["passed"] else "FAIL"
             print(
@@ -454,11 +485,15 @@ def main() -> int:
                 f"f2p={row['f2p_passed']}/{row['f2p_total']} "
                 f"p2p={row['p2p_passed']}/{row['p2p_total']} "
                 f"turns={row['turns']} time={row['elapsed_sec']}s"
-                + (f" err={row['error']}" if row["error"] else "")
+                + (f" err={row['error']}" if row["error"] else ""),
+                flush=True,
             )
             _save()
 
     _save()
+    if billing_error:
+        print("\nStopped early due to API insufficient balance (HTTP 402). Re-run with --resume after topping up.", file=sys.stderr)
+        return 2
 
     ordered = [results_by_id[t.id] for t in tasks if t.id in results_by_id]
     eval_rows = [r for r in ordered if r["suite"] == "public_prime"]

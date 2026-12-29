@@ -194,16 +194,18 @@ Strictly isolated from `generator/` architectures and bug modules. Each task sta
 
 ## Calibration & Verification Results
 
-### Blind Model Calibration (`deepseek-flash`, `reasoning_effort=max`, 20-turn budget, zero-hint)
+### Blind Model Calibration (`DeepSeek-V4.1-Flash` / `deepseek-flash`, `reasoning_effort=max`, 20-turn budget, zero-hint)
 
-All calibration runs execute blind with zero access to `verifier/` or `solution/`.
+All calibration runs execute blind with zero access to `verifier/` or `solution/` via [scripts/run_blind_eval.py](scripts/run_blind_eval.py), with full per-task metrics recorded in [docs/benchmarks/deepseek_v4.1_flash_max.json](docs/benchmarks/deepseek_v4.1_flash_max.json).
 
-| Suite Stage | Binary Pass Rate | Per-Task Breakdown |
-| :--- | :--- | :--- |
-| V3 Baseline (2 to 4 contracts, hinted bullets) | `3/3` (100.0%) | Saturated; zero RL gradient |
-| V4 Held-Out (`01` to `03`, zero-hint + stateful fuzzers) | `1/3` (33.3%) | `01`: pass (`10/10 f2p`, 20 turns); `02`: fail (`0/9 f2p`, compile error in `OracleLens.sol`); `03`: fail (`8/9 f2p`, deleted window recovery guard in `_currentInFlight()`) |
+| Suite Stage | Binary Pass Rate | `fail_to_pass` Rate | Per-Task Breakdown |
+| :--- | :--- | :--- | :--- |
+| V3 Baseline (2 to 4 contracts, hinted bullets) | `3/3` (100.0%) | `100.0%` | Saturated; zero RL gradient |
+| V4 Held-Out (`01` to `03`, 1,431 to 1,439 LOC) | `1/3` (33.3%) | `31/34` (91.2%) | `01`: fail (`10/12`, missed router queue bypass & venue cap/dust fee); `02`: fail (`10/11`, missed deprecated-collateral redeem/settle); `03`: **pass** (`11/11`) |
+| V5 Held-Out (`04` to `06`, 1,547 to 2,217 LOC) | `0/3` (0.0%) | `16/27` (59.3%) | `04`: fail (`3/9`, missed fee ceiling, carryover, escrow rate, liquidation rounding, hash delta); `05`: fail (`5/9`, missed underwater sleeve NAV, dust head, risk params & stateful invariant); `06`: fail (`8/9`, missed persistent `lostAssets` bad debt) |
+| **All Held-Out Eval (`01` to `06`)** | **`1/6` (16.7%)** | **`47/61` (77.0%)** | `17/17` public `pass_to_pass` green, `0` anti-cheat violations, `0` API/compile errors |
 
-Tasks `04` to `06` further scale complexity to 1,547 to 2,217 LOC with 8 to 12 coupled findings per task. Multi-model hosted evaluation across all 6 eval tasks and Tier 1 / Tier 2 training slices is ready via Prime Intellect Hosted Evaluations (`[tool.verifiers.eval]`).
+Every failure across `01` to `06` is a genuine multi-contract security or accounting miss rather than a tooling or specification error, placing the held-out eval split squarely inside the target `<= 40%` frontier calibration zone. Multi-model hosted evaluation across all 6 eval tasks and Tier 1 / Tier 2 training slices is ready via Prime Intellect Hosted Evaluations (`[tool.verifiers.eval]`).
 
 ### Offline Quality Gates
 
