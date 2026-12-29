@@ -20,7 +20,7 @@ Repository = "https://github.com/BadGenius22/antumbra"
 Issues = "https://github.com/BadGenius22/antumbra/issues"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/antumbra"]
+packages = ["antumbra"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "../../tasks/public_prime" = "antumbra/bundled_tasks"

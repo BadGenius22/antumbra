@@ -596,7 +596,7 @@ class _LocalForgeRuntime:
 @pytest.mark.asyncio
 async def test_prime_adapter_isolated_scoring_and_validate(monkeypatch: pytest.MonkeyPatch) -> None:
     real_vf = _install_verifiers_v1_shim(monkeypatch)
-    prime_src = str(REPO_ROOT / "adapters" / "prime_verifiers" / "src")
+    prime_src = str(REPO_ROOT / "adapters" / "prime_verifiers")
     monkeypatch.syspath_prepend(prime_src)
     sys.modules.pop("antumbra", None)
     sys.modules.pop("antumbra.taskset", None)
@@ -753,7 +753,7 @@ def test_generated_families_reject_tempting_wrong_fixes() -> None:
 @pytest.mark.asyncio
 async def test_prime_adapter_train_and_all_splits(monkeypatch: pytest.MonkeyPatch) -> None:
     real_vf = _install_verifiers_v1_shim(monkeypatch)
-    prime_src = str(REPO_ROOT / "adapters" / "prime_verifiers" / "src")
+    prime_src = str(REPO_ROOT / "adapters" / "prime_verifiers")
     monkeypatch.syspath_prepend(prime_src)
     sys.modules.pop("antumbra", None)
     sys.modules.pop("antumbra.taskset", None)

@@ -76,7 +76,7 @@ def _resolve_split_dir(split: str) -> Path:
     bundled = Path(str(importlib.resources.files("antumbra").joinpath(bundled_name)))
     if bundled.is_dir() and any(bundled.glob("*/task.json")):
         return bundled
-    repo_fallback = Path(__file__).resolve().parents[4] / "tasks" / repo_suite
+    repo_fallback = Path(__file__).resolve().parents[3] / "tasks" / repo_suite
     if repo_fallback.is_dir() and any(repo_fallback.glob("*/task.json")):
         return repo_fallback
     raise FileNotFoundError(
