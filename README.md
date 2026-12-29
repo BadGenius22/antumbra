@@ -9,8 +9,9 @@
 </p>
 
 <p align="center">
+  <a href="https://app.primeintellect.ai/dashboard/environments/dewaxindo/antumbra"><img src="https://img.shields.io/badge/Prime%20Hub-dewaxindo%2Fantumbra-E6BE78?style=for-the-badge&labelColor=0E1017" alt="Prime Intellect Environments Hub" /></a>
   <a href="https://github.com/BadGenius22/antumbra/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/BadGenius22/antumbra/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=0E1017&color=E6BE78" alt="CI Status" /></a>
-  <img src="https://img.shields.io/badge/verifiers-v1%20(%3E%3D0.5.0)-E6BE78?style=for-the-badge&labelColor=0E1017" alt="verifiers v1" />
+  <img src="https://img.shields.io/badge/verifiers-v1%20(%3E%3D0.5.0)-94A3B8?style=for-the-badge&labelColor=0E1017" alt="verifiers v1" />
   <img src="https://img.shields.io/badge/Solidity-0.8.24-94A3B8?style=for-the-badge&labelColor=0E1017" alt="Solidity 0.8.24" />
   <img src="https://img.shields.io/badge/Tasks-66%20(60%20Train%20%2B%206%20Eval)-E6BE78?style=for-the-badge&labelColor=0E1017" alt="66 Tasks" />
   <img src="https://img.shields.io/badge/Original%20Code-88%2C896%20LOC-94A3B8?style=for-the-badge&labelColor=0E1017" alt="88,896 LOC" />
@@ -122,7 +123,10 @@ Each task presents a realistic multi-contract protocol with a zero-hint audit sc
 ### Run with `verifiers v1`
 
 ```bash
-# Install the Antumbra verifiers v1 taskset locally
+# Install directly from Prime Intellect Environments Hub
+prime env install dewaxindo/antumbra
+
+# Or install locally from this repository
 uv pip install -e ./adapters/prime_verifiers
 
 # Smoke-check with the verifiers v1 CLI (uses [tool.verifiers.eval] defaults)
