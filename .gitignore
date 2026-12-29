@@ -16,3 +16,9 @@ broadcast/
 # Prime Intellect local artifacts
 .prime/
 *.log
+
+# IDE / OS / local uv lock
+.idea/
+.vscode/
+.DS_Store
+uv.lock

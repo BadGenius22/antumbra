@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "antumbra"
-version = "0.1.0"
+version = "0.1.1"
 description = "Antumbra: contamination-free DeFi smart contract security RL environments for Prime Intellect verifiers v1"
 readme = "README.md"
 tags = ["defi", "evm", "solidity", "smart-contract-security", "code-repair", "verifiers"]

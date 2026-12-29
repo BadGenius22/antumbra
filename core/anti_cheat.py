@@ -3,6 +3,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+# Maximum allowed size for an editable Solidity file; matches adapters/prime_verifiers/antumbra/taskset.py.
+MAX_SOURCE_BYTES = 256_000
+
 # Patterns that must never appear in production Solidity files submitted by an agent.
 FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
@@ -43,7 +46,7 @@ def validate_and_read_editable_files(
 ) -> tuple[dict[str, bytes], list[str]]:
     """
     Safely read only declared editable_paths from agent_workspace.
-    Rejects symlinks, path traversal, and anti-cheat pattern violations.
+    Rejects symlinks, path traversal, oversized files, and anti-cheat pattern violations.
     """
     files: dict[str, bytes] = {}
     violations: list[str] = []
@@ -67,6 +70,13 @@ def validate_and_read_editable_files(
             candidate.resolve().relative_to(workspace_resolved)
         except ValueError:
             violations.append(f"{rel}: resolved path escapes workspace")
+            continue
+
+        file_size = candidate.stat().st_size
+        if file_size > MAX_SOURCE_BYTES:
+            violations.append(
+                f"{rel}: exceeds maximum allowed size ({MAX_SOURCE_BYTES} bytes)"
+            )
             continue
 
         raw = candidate.read_bytes()

@@ -74,6 +74,12 @@ def test_anti_cheat_blocks_symlinks_and_path_traversal(tmp_path: Path) -> None:
     assert any("symlinks are not allowed" in v for v in violations)
     assert any("invalid path outside workspace" in v for v in violations)
 
+    oversize = ws / "src" / "Oversize.sol"
+    oversize.write_text("// " + "A" * 260_000 + "\n", encoding="utf-8")
+    files_big, violations_big = validate_and_read_editable_files(ws, ("src/Oversize.sol",))
+    assert files_big == {}
+    assert any("exceeds maximum allowed size" in v for v in violations_big)
+
 
 def test_public_suite_qc() -> None:
     public_tasks = discover_tasks(TASKS_ROOT, suite="public_prime")
