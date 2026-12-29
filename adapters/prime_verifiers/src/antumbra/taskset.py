@@ -73,7 +73,7 @@ def _resolve_split_dir(split: str) -> Path:
     else:
         raise ValueError(f"Unknown split `{split}`")
 
-    bundled = Path(str(importlib.resources.files("antumbra_prime").joinpath(bundled_name)))
+    bundled = Path(str(importlib.resources.files("antumbra").joinpath(bundled_name)))
     if bundled.is_dir() and any(bundled.glob("*/task.json")):
         return bundled
     repo_fallback = Path(__file__).resolve().parents[4] / "tasks" / repo_suite

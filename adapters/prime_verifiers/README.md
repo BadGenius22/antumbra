@@ -1,4 +1,4 @@
-# antumbra-prime (Prime Intellect `verifiers v1`)
+# antumbra (Prime Intellect `verifiers v1`)
 
 Contamination-free DeFi smart contract security RL environments packaged for Prime Intellect's Environments Hub (`verifiers v1`).
 
@@ -10,12 +10,10 @@ Contamination-free DeFi smart contract security RL environments packaged for Pri
 
 ## Usage
 ```bash
-# Build & push the base Foundry image first (from repo root):
-docker build -f docker/Dockerfile.foundry -t ghcr.io/badgenius22/antumbra-foundry:0.1.0 .
-docker push ghcr.io/badgenius22/antumbra-foundry:0.1.0
+# Install directly from Prime Intellect Environments Hub:
+prime env install dewaxindo/antumbra
 
-# Install locally and push to Prime Intellect Environments Hub:
+# Or push updates from this directory:
 cd adapters/prime_verifiers
-uv pip install -e .
-prime env push
+prime env push --runtime v1
 ```

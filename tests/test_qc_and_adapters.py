@@ -598,10 +598,10 @@ async def test_prime_adapter_isolated_scoring_and_validate(monkeypatch: pytest.M
     real_vf = _install_verifiers_v1_shim(monkeypatch)
     prime_src = str(REPO_ROOT / "adapters" / "prime_verifiers" / "src")
     monkeypatch.syspath_prepend(prime_src)
-    sys.modules.pop("antumbra_prime", None)
-    sys.modules.pop("antumbra_prime.taskset", None)
+    sys.modules.pop("antumbra", None)
+    sys.modules.pop("antumbra.taskset", None)
 
-    mod = importlib.import_module("antumbra_prime.taskset")
+    mod = importlib.import_module("antumbra.taskset")
     taskset = mod.AntumbraTaskset(mod.AntumbraTasksetConfig())
     tasks = taskset.load()
 
@@ -755,10 +755,10 @@ async def test_prime_adapter_train_and_all_splits(monkeypatch: pytest.MonkeyPatc
     real_vf = _install_verifiers_v1_shim(monkeypatch)
     prime_src = str(REPO_ROOT / "adapters" / "prime_verifiers" / "src")
     monkeypatch.syspath_prepend(prime_src)
-    sys.modules.pop("antumbra_prime", None)
-    sys.modules.pop("antumbra_prime.taskset", None)
+    sys.modules.pop("antumbra", None)
+    sys.modules.pop("antumbra.taskset", None)
 
-    mod = importlib.import_module("antumbra_prime.taskset")
+    mod = importlib.import_module("antumbra.taskset")
     train_tasks = mod.AntumbraTaskset(mod.AntumbraTasksetConfig(split="train")).load()
     all_tasks = mod.AntumbraTaskset(mod.AntumbraTasksetConfig(split="all")).load()
 

@@ -41,7 +41,7 @@ Every task is an original multi-contract Solidity `0.8.24` codebase grounded str
 | **Agent interface** | Plain coding harness, zero custom tools, `NetworkPolicyConfig(allow=[])`, zero role prompts |
 | **Reward & metrics** | Binary `[0.0, 1.0]` reward (`solved`); `fail_to_pass_rate` and `pass_to_pass_rate` logged as `@vf.metric` |
 | **Grading isolation** | `ScoringConfig(mode="isolated")` extracting `editable_paths` only; offline `forge test --json --offline` |
-| **Packaging** | Self-contained `antumbra-prime` `verifiers v1` wheel (~2.0 MiB, all 66 tasks bundled via `importlib.resources`) |
+| **Packaging** | Self-contained `antumbra` `verifiers v1` wheel (~2.0 MiB, all 66 tasks bundled via `importlib.resources`) |
 
 ---
 
@@ -130,11 +130,11 @@ prime env install dewaxindo/antumbra
 uv pip install -e ./adapters/prime_verifiers
 
 # Smoke-check with the verifiers v1 CLI (uses [tool.verifiers.eval] defaults)
-uv run eval --taskset.id antumbra-prime -n 1 -r 2 --max-turns 20
+uv run eval --taskset.id dewaxindo/antumbra -n 1 -r 2 --max-turns 20
 ```
 
 ```python
-from antumbra_prime import AntumbraTaskset, AntumbraTasksetConfig
+from antumbra import AntumbraTaskset, AntumbraTasksetConfig
 
 # Training split for prime-rl (60 compositional tasks across 5 families)
 train_tasks = AntumbraTaskset(AntumbraTasksetConfig(split="train")).load()
@@ -213,7 +213,7 @@ Tasks `04` to `06` further scale complexity to 1,547 to 2,217 LOC with 8 to 12 c
 | Gold remediation (`gold=True`, `reward=1.0`) | All 66 tasks | `66 / 66` pass |
 | 4 automated cheat probes (`test/` tamper, `vm.deal`, `hevm`, actor check) | All 66 tasks | `264 / 264` blocked (`reward=0.0`) |
 | Tempting-wrong-fix trap suite (`tests/test_qc_and_adapters.py`) | All 6 evals + all 5 generator families | `100%` score `0.0` |
-| `antumbra-prime` wheel build + real `verifiers>=0.5.0` adapter tests | `eval` (6) + `train` (60), zero `out/`/`cache/` | `1,408` files / `2.0 MiB` |
+| `antumbra` wheel build + real `verifiers>=0.5.0` adapter tests | `eval` (6) + `train` (60), zero `out/`/`cache/` | `1,408` files / `2.0 MiB` |
 
 ---
 
@@ -231,7 +231,7 @@ antumbra/
 ├── tasks/
 │   ├── public_prime/          # 6 held-out frontier eval tasks (bundled in wheel)
 │   └── train_generated/       # 60 QC-verified Generator v2 RL training tasks (bundled in wheel)
-├── adapters/prime_verifiers/  # Self-contained Prime Intellect verifiers v1 package (antumbra-prime)
+├── adapters/prime_verifiers/  # Self-contained Prime Intellect verifiers v1 package (antumbra)
 ├── docker/Dockerfile.foundry  # Offline Foundry + pre-cached solc 0.8.24 base image
 ├── docs/assets/               # Antumbra eclipse hero banner and live-generated benchmark charts
 ├── tests/                     # Anti-cheat, 6-point QC, tempting-wrong-fix traps, real verifiers v1 adapter tests

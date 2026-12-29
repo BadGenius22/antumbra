@@ -1,4 +1,4 @@
-from antumbra_prime.taskset import (
+from antumbra.taskset import (
     AntumbraTask,
     AntumbraTaskData,
     AntumbraTaskset,
